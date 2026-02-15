@@ -1,13 +1,14 @@
 {
-  "name": "fair-ugc",
-  "private": true,
-  "scripts": {
-    "dev": "eleventy --serve",
-    "build": "eleventy",
-    "clean": "rimraf _site"
-  },
-  "devDependencies": {
-    "@11ty/eleventy": "^2.0.1",
-    "rimraf": "^5.0.5"
-  }
+    "name":  "fair-ugc",
+    "private":  true,
+    "scripts":  {
+                    "dev":  "eleventy --serve",
+                    "build":  "eleventy",
+                    "clean":  "rimraf _site",
+                    "verify":  "node tools/verify-build.js"
+                },
+    "devDependencies":  {
+                            "@11ty/eleventy":  "^2.0.1",
+                            "rimraf":  "^5.0.5"
+                        }
 }
