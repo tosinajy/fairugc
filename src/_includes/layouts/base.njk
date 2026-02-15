@@ -1,5 +1,5 @@
 {# TODO: wire site.url and sys_settings from Eleventy data #}
-{% set sys_settings = sys_settings or {} %}
+{% set sys_settings = settings or sys_settings or {} %}
 {% set page_title = title or 'FairUGC | Creator Rate Calculator & Resources' %}
 {% set page_description = meta_description or 'The industry standard UGC pricing calculator. Calculate fair rates for user-generated content, usage rights, and whitelisting based on real market data.' %}
 {% set page_keywords = meta_keywords or 'UGC calculator, creator rates, influencer pricing, user generated content, content creator salary, UGC usage rights, social media rates' %}

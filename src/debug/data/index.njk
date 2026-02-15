@@ -1,0 +1,20 @@
+{# TODO: replace with real data source. This debug page should be removed later. #}
+---
+title: "Data Debug"
+---
+{% extends "layouts/base.njk" %}
+
+{% block content %}
+{% include "partials/nav.njk" %}
+
+<div class="main-container" style="display:block; max-width: 900px;">
+  <div class="ui segment" style="padding:2rem; margin-top:2rem;">
+    <h1 class="ui header">Data Debug</h1>
+    <p><strong>settings.ad_code_top</strong>: {{ settings.ad_code_top }}</p>
+    <p><strong>settings.quote_terms_payment</strong>: {{ settings.quote_terms_payment }}</p>
+    <p><strong>pitchTemplates count</strong>: {{ pitchTemplates | length }}</p>
+    <p><strong>pricing.baseRates count</strong>: {{ pricing.baseRates | length }}</p>
+    <p><strong>pricing.usageRights count</strong>: {{ pricing.usageRights | length }}</p>
+  </div>
+</div>
+{% endblock %}

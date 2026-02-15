@@ -10,7 +10,7 @@ meta_description: "Instantly calculate fair rates for UGC videos, photos, and us
 {% set complexities = complexities or [] %}
 {% set experiences = experiences or [] %}
 {% set usage_rights = usage_rights or [] %}
-{% set sys_settings = sys_settings or {} %}
+{% set sys_settings = settings or sys_settings or {} %}
 
 {% block schema %}
 <script type="application/ld+json">
@@ -581,3 +581,4 @@ meta_description: "Instantly calculate fair rates for UGC videos, photos, and us
     }
 </script>
 {% endblock %}
+
