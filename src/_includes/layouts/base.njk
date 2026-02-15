@@ -1,6 +1,6 @@
 {# TODO: wire site.url and sys_settings from Eleventy data #}
 {% set sys_settings = settings or sys_settings or {} %}
-{% set page_title = title or 'FairUGC | Creator Rate Calculator & Resources' %}
+{% set page_title = title or 'FairUGC | Creator Rate Calculator' %}
 {% set page_description = meta_description or 'The industry standard UGC pricing calculator. Calculate fair rates for user-generated content, usage rights, and whitelisting based on real market data.' %}
 {% set page_keywords = meta_keywords or 'UGC calculator, creator rates, influencer pricing, user generated content, content creator salary, UGC usage rights, social media rates' %}
 {% set page_canonical = canonical or ((site.url | default('')) ~ page.url) %}
@@ -44,12 +44,7 @@
       "@context": "https://schema.org",
       "@type": "WebSite",
       "name": "FairUGC",
-      "url": "{{ (site.url | default('')) ~ '/' }}",
-      "potentialAction": {
-        "@type": "SearchAction",
-        "target": "{{ (site.url | default('')) ~ '/resources?q={search_term_string}' }}",
-        "query-input": "required name=search_term_string"
-      }
+      "url": "{{ (site.url | default('')) ~ '/' }}"
     }
     </script>
     {% endblock %}
@@ -101,3 +96,4 @@
     {% block scripts %}{% endblock %}
 </body>
 </html>
+

@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}FairUGC | Creator Rate Calculator{% endblock %}</title>
+    <link rel="icon" href="/static/fair-ugc.png">
+    
+    <!-- SEO Meta Tags -->
+    <meta name="description" content="{% block meta_description %}The industry standard UGC pricing calculator. Calculate fair rates for user-generated content, usage rights, and whitelisting based on real market data.{% endblock %}">
+    <meta name="keywords" content="{% block meta_keywords %}UGC calculator, creator rates, influencer pricing, user generated content, content creator salary, UGC usage rights, social media rates{% endblock %}">
+    <meta name="author" content="FairUGC">
+    <meta name="robots" content="index, follow">
+    <link rel="canonical" href="{% block canonical %}{{ request.base_url }}{% endblock %}">
+
+    <!-- Open Graph / Facebook -->
+    <meta property="og:type" content="{% block og_type %}website{% endblock %}">
+    <meta property="og:url" content="{{ request.base_url }}">
+    <meta property="og:title" content="{% block og_title %}{{ self.title() }}{% endblock %}">
+    <meta property="og:description" content="{% block og_description %}{{ self.meta_description() }}{% endblock %}">
+    <meta property="og:image" content="{% block og_image %}{{ url_for('static', filename='fair-ugc.png', _external=True) }}{% endblock %}">
+
+    <!-- Twitter -->
+    <meta property="twitter:card" content="summary_large_image">
+    <meta property="twitter:url" content="{{ request.base_url }}">
+    <meta property="twitter:title" content="{{ self.title() }}">
+    <meta property="twitter:description" content="{{ self.meta_description() }}">
+    <meta property="twitter:image" content="{{ self.og_image() }}">
+
+    <!-- Schema.org JSON-LD -->
+    {% block schema %}
+        <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "WebSite",
+      "name": "FairUGC",
+      "url": "{{ url_for('index', _external=True) }}"
+    }
+    </script>
+    {% endblock %}
+    
+    <!-- Analytics Code Injection -->
+    {% if sys_settings and sys_settings.get('analytics_code') %}
+        {{ sys_settings.get('analytics_code') | safe }}
+    {% endif %}
+    
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@500;600;700&display=swap" rel="stylesheet">
+    
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/semantic-ui/2.5.0/semantic.min.css">
+    <link rel="icon" href="/static/fair-ugc.png">
+    
+    <!-- Updated CSS Links: Split into Base and Components -->
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/base.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/components.css') }}">
+    
+    {% block styles %}{% endblock %}
+</head>
+<body>
+    
+    <!-- Top Ad Placement -->
+    {% if sys_settings and sys_settings.get('ad_code_top') %}
+    <div class="ad-container top-ad">
+        {{ sys_settings.get('ad_code_top') | safe }}
+    </div>
+    {% endif %}
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% if messages %}
+        <div class="ui container" style="margin-top: 20px; position:absolute; top:70px; left:0; right:0; z-index:999;">
+        {% for category, message in messages %}
+          <div class="ui {{ 'negative' if category == 'error' else 'positive' }} message">
+              <i class="close icon"></i>
+              <p>{{ message }}</p>
+          </div>
+        {% endfor %}
+        </div>
+      {% endif %}
+    {% endwith %}
+
+    {% block content %}{{ content|safe if content else '' }}{% endblock %}
+
+    {% block footer %}
+    <footer class="app-footer">
+        <div class="footer-content">
+            <div class="copyright">
+                &copy; 2025 FairUGC. All rights reserved.
+            </div>
+            <div class="footer-links">
+                
+                <a href="{{ url_for('about') }}" class="footer-link">About Us</a>
+                <a href="{{ url_for('privacy') }}" class="footer-link">Privacy Policy</a>
+                <a href="{{ url_for('terms') }}" class="footer-link">Terms of Use</a>
+            </div>
+        </div>
+    </footer>
+    {% endblock %}
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jquery/3.6.0/jquery.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/semantic-ui/2.5.0/semantic.min.js"></script>
+    
+    <script>
+        $('.message .close').on('click', function() {
+            $(this).closest('.message').transition('fade');
+        });
+    </script>
+    {% block scripts %}{% endblock %}
+</body>
+</html>
+
+
+

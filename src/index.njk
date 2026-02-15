@@ -283,11 +283,6 @@ meta_description: "Instantly calculate fair rates for UGC videos, photos, and us
 
                     <div class="price-context">
                         Based on <strong>32k+ data points</strong> matching your specific niche & experience.
-                        <a href="#" id="benchmarkBtn" style="margin-left: 5px; font-size: 0.8rem; color: var(--primary);">
-                            <span class="row-badge" style="font-size: 0.8rem; margin-top: 4px; display: inline-block;">
-                                <i class="fas fa-hand-holding-usd"></i> Contribute Your Rate
-                            </span>
-                        </a>
                     </div>
                 </div>
 
@@ -358,15 +353,6 @@ meta_description: "Instantly calculate fair rates for UGC videos, photos, and us
                         </div>
                     </div>
                 </div>
-
-                <!-- Affiliate Recommendations Section -->
-                <div id="recContainer" style="display:none; margin-top:20px; text-align:left; border-top:1px dashed var(--border-soft); padding-top:15px;">
-                    <div style="font-size:0.8rem; font-weight:700; color:var(--text-muted); text-transform:uppercase; margin-bottom:10px;">
-                        Recommended Tools
-                    </div>
-                    <div id="recList" style="display:flex; flex-direction:column; gap:10px;"></div>
-                </div>
-
                 <div class="action-row">
                     <button class="btn-pitch secondary" id="generatePitchBtn" style="background:#e0e7ff; color:var(--primary);">
                         <i class="fas fa-magic"></i> Generate Pitch
@@ -511,35 +497,6 @@ meta_description: "Instantly calculate fair rates for UGC videos, photos, and us
         </div>
     </div>
 </div>
-
-<!-- Benchmark Modal -->
-<div class="ui tiny modal" id="benchmarkModal">
-    <i class="close icon"></i>
-    <div class="header">Contribute to FairUGC</div>
-    <div class="content">
-        <div class="modal-body">
-            <h3>Crowdsourced Benchmarking</h3>
-            <p>Help other creators by anonymously sharing what you charged for a similar project.</p>
-            <form id="benchmarkForm" class="ui form">
-                <!-- Hidden fields populated by JS -->
-                <input type="hidden" name="content_type" id="bm_content">
-                <input type="hidden" name="niche_slug" id="bm_niche">
-                <input type="hidden" name="experience_slug" id="bm_exp">
-                <input type="hidden" name="platform" id="bm_plat">
-                
-                <div class="field">
-                    <label>Actual Price Charged ($)</label>
-                    <div class="ui left icon input large">
-                        <i class="dollar sign icon"></i>
-                        <input type="number" name="actual_price" placeholder="e.g. 250" min="0" step="0.01" required>
-                    </div>
-                </div>
-                <button type="submit" class="ui button fluid huge green">Submit Data</button>
-            </form>
-        </div>
-    </div>
-</div>
-
 <!-- Include Detailed Information Section -->
 {% include "partials/home_details.njk" %}
 
@@ -581,5 +538,6 @@ meta_description: "Instantly calculate fair rates for UGC videos, photos, and us
     }
 </script>
 {% endblock %}
+
 
 
