@@ -1,6 +1,583 @@
 ---
-layout: layouts/base.njk
-title: Home
+title: "FairUGC | The #1 UGC & Creator Rate Calculator"
+meta_description: "Instantly calculate fair rates for UGC videos, photos, and usage rights. Based on 32k+ data points, FairUGC helps creators and brands negotiate with confidence."
 ---
-<h1>Home</h1>
-<p>Eleventy stub for the public landing page.</p>
+{% extends "layouts/base.njk" %}
+
+{% set base_rates = base_rates or [] %}
+{% set platforms = platforms or [] %}
+{% set niches = niches or [] %}
+{% set complexities = complexities or [] %}
+{% set experiences = experiences or [] %}
+{% set usage_rights = usage_rights or [] %}
+{% set sys_settings = sys_settings or {} %}
+
+{% block schema %}
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "WebApplication",
+  "name": "FairUGC Calculator",
+  "url": "{{ (site.url | default('')) ~ page.url }}",
+  "description": "A free tool to calculate User Generated Content (UGC) rates including usage rights and whitelisting fees.",
+  "applicationCategory": "BusinessApplication",
+  "operatingSystem": "All",
+  "offers": {
+    "@type": "Offer",
+    "price": "0",
+    "priceCurrency": "USD"
+  }
+}
+</script>
+{% endblock %}
+
+{% block styles %}
+<link href="https://cdn.jsdelivr.net/npm/tom-select@2.2.2/dist/css/tom-select.css" rel="stylesheet">
+<!-- Page specific styles -->
+<link rel="stylesheet" href="/static/css/index.css">
+{% endblock %}
+
+{% block content %}
+{% include "partials/nav.njk" %}
+
+<div class="main-container">
+    
+    <!-- LEFT PANEL: HERO + WIZARD -->
+    <div class="input-panel">
+        
+        <div class="hero-content">
+            <h1 class="hero-title">Stop Guessing Your Worth.</h1>
+            <p class="hero-subtitle">
+                Generate data-backed rate cards for UGC, content creation, and influencer partnerships instantly.
+            </p>
+        </div>
+
+        <form id="calcForm" class="wizard-form">
+            
+            <!-- Retainer Mode Toggle -->
+            <div class="retainer-control">
+                <div class="ui toggle checkbox">
+                    <input type="checkbox" id="retainerToggle">
+                    <label style="font-weight:600;">Monthly Retainer Mode</label>
+                </div>
+                <div id="retainerInputWrapper" style="display:none; align-items:center; gap:8px;">
+                    <label>Duration:</label>
+                    <div class="ui right labeled input mini">
+                        <input type="number" id="retainerMonths" value="3" min="2" max="12" style="width:60px;">
+                        <div class="ui basic label">Months</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Step 1: Content & Platform Selection (Granular) -->
+            <div class="wizard-step">
+                <div class="step-header" style="justify-content: space-between;">
+                    <div style="display:flex; align-items:center;">
+                        <span class="step-badge">1</span>
+                        <span class="step-label">Content & Expenses</span>
+                    </div>
+                    <!-- Feature 3: Reset Button -->
+                    <button type="button" class="ui button mini basic red" onclick="window.fairUgcApp.reset()">
+                        <i class="undo icon"></i> Reset
+                    </button>
+                </div>
+                <div class="step-body">
+                    <div id="itemsContainer" class="items-container">
+                        <!-- Items injected via JS -->
+                    </div>
+                    
+                    <div class="add-buttons-row">
+                        <button type="button" class="btn-add-item" id="addItemBtn">
+                            <i class="fas fa-video"></i> Add Content
+                        </button>
+                        <button type="button" class="btn-add-item expense" id="addExpenseBtn">
+                            <i class="fas fa-receipt"></i> Add Expense
+                        </button>
+                    </div>
+
+                    <div class="helper-text" style="justify-content:center; margin-top:15px;">
+                        <div class="ui toggle checkbox">
+                            <input type="checkbox" id="applyDiscounts" checked onchange="triggerCalc()">
+                            <label>Apply Active Bundle Discounts</label>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Step 2: Brand Niche (Global Complexity Removed) -->
+            <div class="wizard-step">
+                <div class="step-header">
+                    <span class="step-badge">2</span>
+                    <span class="step-label">Brand Niche</span>
+                </div>
+                <div class="step-body">
+                    <select id="nicheSelect" placeholder="Select industry..." autocomplete="off">
+                        {% for niche in niches %}
+                        <option value="{{ niche.slug }}">{{ niche.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+            </div>
+
+            <!-- Step 3: Creator Level -->
+            <div class="wizard-step">
+                <div class="step-header">
+                    <span class="step-badge">3</span>
+                    <span class="step-label">Creator Level</span>
+                </div>
+                <div class="step-body">
+                    <div class="segmented-control">
+                        {% for exp in experiences %}
+                        <button type="button" class="segment-btn exp-segment-btn {{ 'active' if loop.first else '' }}" 
+                                data-value="{{ exp.slug }}"
+                                data-desc="{{ exp.description }}">
+                            <span class="seg-label">{{ exp.name }}</span>
+                            <span class="seg-sub">{{ exp.years_range }}</span>
+                        </button>
+                        {% endfor %}
+                    </div>
+                    <div class="helper-text" id="expDetail">
+                        <i class="fas fa-info-circle"></i> 
+                        {{ experiences[0].description if (experiences | length) > 0 else 'Select a level' }}
+                    </div>
+                </div>
+            </div>
+
+            <!-- Step 4: Project Conditions -->
+            <div class="wizard-step">
+                <div class="step-header">
+                    <span class="step-badge">4</span>
+                    <span class="step-label">Project Conditions</span>
+                </div>
+                <div class="step-body">
+                    
+                    <!-- Organic Usage Toggle -->
+                    <div class="condition-row" style="margin-bottom: 10px;">
+                        <div class="condition-info">
+                            <span class="condition-name">Organic Usage</span>
+                            <span class="condition-desc">Where will the video live?</span>
+                        </div>
+                        <div class="ui buttons mini">
+                            <button type="button" class="ui button active" id="orgDriveBtn" onclick="setOrganic('drive')">Drive</button>
+                            <div class="or"></div>
+                            <button type="button" class="ui button" id="orgPostedBtn" onclick="setOrganic('posted')">Posted</button>
+                        </div>
+                    </div>
+
+                    <!-- TAT Slider -->
+                    <div class="tat-control">
+                        <div style="font-weight:600; font-size:0.9rem; color:var(--text-main);">Turnaround Time</div>
+                        <div class="tat-options">
+                            <div class="tat-opt active" onclick="setTat('standard')" id="tat_standard">
+                                <div>Standard</div>
+                                <div style="font-size:0.7rem; color:var(--text-muted);">7 Days</div>
+                            </div>
+                            <div class="tat-opt" onclick="setTat('expedited')" id="tat_expedited">
+                                <div>Expedited</div>
+                                <div style="font-size:0.7rem; color:#d97706;">3-4 Days (+25%)</div>
+                            </div>
+                            <div class="tat-opt" onclick="setTat('rush')" id="tat_rush">
+                                <div>RUSH</div>
+                                <div style="font-size:0.7rem; color:#dc2626;">48 Hours (+50%)</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="conditions-grid" style="margin-top:10px;">
+                        <!-- Filter out rush_fee as it is now handled by TAT slider -->
+                        {% for usage in usage_rights if usage.slug in ['raw_footage', 'exclusivity'] %}
+                        <div class="condition-row">
+                            <div class="condition-info">
+                                <span class="condition-name">{{ usage.name }}</span>
+                                <span class="condition-desc">+{{ (usage.multiplier * 100)|int }}% Fee</span>
+                            </div>
+                            <div class="ui toggle checkbox">
+                                <input type="checkbox" name="usage" value="{{ usage.slug }}" class="{{ 'add-raw' if usage.slug == 'raw_footage' else '' }}">
+                                <label></label>
+                            </div>
+                        </div>
+                        {% endfor %}
+                    </div>
+                </div>
+            </div>
+
+            <!-- Step 5: Usage Rights (Ads & Whitelisting) -->
+            <div class="wizard-step">
+                <div class="step-header">
+                    <span class="step-badge">5</span>
+                    <span class="step-label">Paid Media Rights</span>
+                </div>
+                <div class="step-body">
+                    <h5 class="ui header dividing" style="font-size: 0.9rem; color: var(--text-muted); margin-bottom: 10px;">Paid Ads (Dark Posting - Ads Manager)</h5>
+                    <div class="usage-grid">
+                        {% for usage in usage_rights if usage.slug and ('ads_' in usage.slug or usage.slug == 'perpetual') %}
+                        <div class="usage-card {{ 'premium-border' if usage.is_premium else '' }}"
+                             data-target-slug="{{ usage.slug }}"
+                             data-is-perpetual="{{ 'true' if usage.slug == 'perpetual' else 'false' }}">
+                            <div class="row-info" style="margin-bottom: 5px;">
+                                <span class="row-title" style="font-size: 0.8rem; display: block; line-height: 1.2;">{{ usage.name }}</span>
+                                <span class="row-badge {{ 'premium' if usage.is_premium else '' }}" style="font-size: 0.7rem; margin-top: 4px; display: inline-block;">
+                                    {% if usage.flat_fee > 0 %}
+                                        ${{ usage.flat_fee|int }} Flat
+                                    {% else %}
+                                        +{{ (usage.multiplier * 100)|int }}%
+                                    {% endif %}
+                                </span>
+                            </div>
+                            <div class="switch">
+                                <input type="checkbox" name="usage" value="{{ usage.slug }}" id="cb_{{ usage.slug }}">
+                                <span class="slider round"></span>
+                            </div>
+                        </div>
+                        {% endfor %}
+                    </div>
+
+                    <h5 class="ui header dividing" style="font-size: 0.9rem; color: var(--text-muted); margin-top: 20px; margin-bottom: 10px;">Whitelisting (Spark Ads - Boost My Post)</h5>
+                    <div class="usage-grid">
+                        {% for usage in usage_rights if usage.slug and ('whitelist_' in usage.slug) %}
+                        <div class="usage-card" data-target-slug="{{ usage.slug }}">
+                            <div class="row-info" style="margin-bottom: 5px;">
+                                <span class="row-title" style="font-size: 0.8rem; display: block; line-height: 1.2;">{{ usage.name }}</span>
+                                <span class="row-badge" style="font-size: 0.7rem; margin-top: 4px; display: inline-block;">
+                                    {% if usage.flat_fee > 0 %}
+                                        ${{ usage.flat_fee|int }} Flat
+                                    {% else %}
+                                        Multipliers Apply
+                                    {% endif %}
+                                </span>
+                            </div>
+                            <div class="switch">
+                                <input type="checkbox" name="usage" value="{{ usage.slug }}" id="cb_{{ usage.slug }}">
+                                <span class="slider round"></span>
+                            </div>
+                        </div>
+                        {% endfor %}
+                    </div>
+                </div>
+            </div>
+        </form>
+    </div>
+
+    <!-- RIGHT PANEL: RESULTS -->
+    <div class="result-panel">
+        <div class="sticky-wrapper">
+            <div class="quote-card">
+                <div class="price-section">
+                    <div class="price-label">
+                        <span id="priceLabelText">ESTIMATED TOTAL</span>
+                    </div>
+                    <div class="price-value">
+                        <span class="currency">$</span><span id="minPrice">0</span>
+                        <span class="separator">–</span>
+                        <span class="currency">$</span><span id="maxPrice">0</span>
+                    </div>
+                    
+                    <!-- Phase 3: Manual Adjustment -->
+                    <div class="manual-adj-wrapper">
+                        <span>Manual Adjustment:</span>
+                        <div class="ui right labeled input mini transparent">
+                            <div class="ui basic label" style="border:none; padding-right:5px;">$</div>
+                            <input type="number" id="manualAdjInput" placeholder="0.00" style="border:1px solid var(--border-soft) !important; border-radius:6px !important; width: 80px; text-align:right;">
+                        </div>
+                    </div>
+
+                    <div class="price-context">
+                        Based on <strong>32k+ data points</strong> matching your specific niche & experience.
+                        <a href="#" id="benchmarkBtn" style="margin-left: 5px; font-size: 0.8rem; color: var(--primary);">
+                            <span class="row-badge" style="font-size: 0.8rem; margin-top: 4px; display: inline-block;">
+                                <i class="fas fa-hand-holding-usd"></i> Contribute Your Rate
+                            </span>
+                        </a>
+                    </div>
+                </div>
+
+                <!-- Gated Breakdown Section -->
+                <div class="breakdown-container-wrapper">
+                    <div id="breakdownOverlay" class="unlock-overlay">
+                        <div class="lock-icon"><i class="fas fa-lock"></i></div>
+                        <p>Unlock detailed cost breakdown & formal PDF quote.</p>
+                        <button class="btn-unlock trigger-modal" id="unlockBtn">Unlock Full Report</button>
+                    </div>
+                    
+                    <!-- Feature 5: Blur Toggle Logic -->
+                    {% if sys_settings.show_blurred_preview %}
+                    <div id="breakdownContent" class="breakdown-content blur-content">
+                    {% else %}
+                    <div id="breakdownContent" class="breakdown-content" style="display:none;">
+                    {% endif %}
+                        <!-- Granular Items -->
+                        <div id="bdItemsContainer" style="margin-bottom:10px;"></div>
+                        
+                        <!-- Discount Row -->
+                        <div class="breakdown-row sub" id="bdDiscountRow" style="display:none; color:#16a34a;">
+                            <span id="bdDiscountName">Discount</span>
+                            <span id="bdDiscountVal">-$0</span>
+                        </div>
+                        
+                        <!-- Retainer Row -->
+                        <div class="breakdown-row sub" id="bdRetainerRow" style="display:none; color:#16a34a;">
+                            <span id="bdRetainerName">Long Term Discount</span>
+                            <span id="bdRetainerVal">-$0</span>
+                        </div>
+
+                        <div class="divider-dashed"></div>
+                        
+                        <div class="breakdown-row sub">
+                            <span>Niche Multiplier</span>
+                            <span id="bdNiche">x...</span>
+                        </div>
+                        <div class="breakdown-row sub">
+                            <span>Experience Multiplier</span>
+                            <span id="bdExp">x...</span>
+                        </div>
+                        
+                        <!-- Organic Logic Display -->
+                        <div class="breakdown-row sub" id="bdOrganicRow" style="display:none;">
+                            <span>Organic Usage</span>
+                            <span id="bdOrganicVal">x1.3</span>
+                        </div>
+                        
+                        <!-- TAT Logic Display -->
+                        <div class="breakdown-row sub" id="bdTATRow" style="display:none;">
+                            <span>Turnaround Time</span>
+                            <span id="bdTATVal">Standard</span>
+                        </div>
+
+                        <div class="divider-dashed"></div>
+                        <div id="bdUsageContainer"></div>
+                        
+                        <!-- Manual Adj Display in Breakdown -->
+                        <div class="breakdown-row sub" id="bdManualRow" style="display:none; font-weight:600;">
+                            <span>Adjustment</span>
+                            <span id="bdManualVal">$0</span>
+                        </div>
+
+                        <div class="breakdown-row total">
+                            <span id="totalLabel">Calculated Total</span>
+                            <span id="bdTotal">$0</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Affiliate Recommendations Section -->
+                <div id="recContainer" style="display:none; margin-top:20px; text-align:left; border-top:1px dashed var(--border-soft); padding-top:15px;">
+                    <div style="font-size:0.8rem; font-weight:700; color:var(--text-muted); text-transform:uppercase; margin-bottom:10px;">
+                        Recommended Tools
+                    </div>
+                    <div id="recList" style="display:flex; flex-direction:column; gap:10px;"></div>
+                </div>
+
+                <div class="action-row">
+                    <button class="btn-pitch secondary" id="generatePitchBtn" style="background:#e0e7ff; color:var(--primary);">
+                        <i class="fas fa-magic"></i> Generate Pitch
+                    </button>
+                    <button class="btn-pitch trigger-modal" id="downloadQuoteBtn">
+                        <i class="fas fa-file-pdf"></i> Download Quote
+                    </button>
+                </div>
+                
+                <div class="price-disclaimer helper-text">
+                    **Estimates are for reference. Discounts applied automatically if selected.
+                </div>
+            </div>
+            
+            <!-- Bottom Ad Placement -->
+            {% if sys_settings and sys_settings.ad_code_bottom %}
+            <div class="ad-container bottom-ad" style="margin-top: 1rem;">
+                {{ sys_settings.ad_code_bottom | safe }}
+            </div>
+            {% endif %}
+
+            <div id="pitchPanel" class="pitch-container hidden">
+                <div class="pitch-head">
+                    <h4>Pitch Draft</h4>
+                    <button class="close-pitch" id="closePitchBtnTop"><i class="fas fa-times"></i></button>
+                </div>
+
+                <div class="pitch-controls">
+                    <div class="ui selection dropdown" id="moodDropdown">
+                        <input type="hidden" id="pitchMood" value="professional">
+                        <i class="dropdown icon"></i>
+                        <div class="text">Professional</div>
+                        <div class="menu">
+                            <div class="item" data-value="professional">Professional</div>
+                            <div class="item" data-value="casual">Casual</div>
+                            <div class="item" data-value="bold">Bold</div>
+                        </div>
+                    </div>
+                    <button class="ui button" id="refreshPitchBtn">
+                        <i class="sync icon"></i> Change Copy
+                    </button>
+                </div>
+
+                <textarea id="pitchText" readonly spellcheck="false"></textarea>
+                <div id="sponsoredBy" style="font-size:0.8rem; color:#888; text-align:right; margin-top:5px; font-style:italic;"></div>
+                <button class="btn-copy" id="copyPitchBtn">Copy to Clipboard</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Mobile Footer -->
+<div class="mobile-footer">
+    <div class="footer-info">
+        <span class="footer-label">Range</span>
+        <span class="footer-val">$<span id="mobileMin">0</span> - $<span id="mobileMax">0</span></span>
+    </div>
+    <div style="display:flex; gap:8px;">
+        <button class="footer-btn secondary" id="mobileGeneratePitchBtn" style="background:#e0e7ff; color:var(--primary);">
+            <i class="fas fa-magic"></i> Get Pitch
+        </button>
+        <button class="footer-btn trigger-modal">
+            <i class="fas fa-file-pdf"></i> Save
+        </button>
+    </div>
+</div>
+
+<!-- Feature 6: Redesigned Quote Modal -->
+<div class="ui tiny modal" id="quoteModal">
+    <div class="header" style="background:#f8fafc; border-bottom:1px solid #e2e8f0;">
+        <div style="display:flex; align-items:center; gap:10px;">
+            <div class="logo-icon" style="width:32px; height:32px; font-size:0.9rem;"><i class="fas fa-file-pdf"></i></div>
+            <span style="font-weight:700; color:#0f172a;">Customize Quote</span>
+        </div>
+    </div>
+    <div class="content" style="padding: 2rem;">
+        <form class="ui form" id="quoteForm">
+            <div class="field">
+                <label style="font-size:0.8rem; text-transform:uppercase; letter-spacing:0.05em; color:#64748b;">Client Details</label>
+                <div class="two fields">
+                    <div class="field">
+                        <input type="text" id="qsClientName" placeholder="Client Name (e.g. Acme Co)">
+                    </div>
+                    <div class="field">
+                        <input type="text" id="qsProjectTitle" placeholder="Project Title (e.g. Q4 Ads)">
+                    </div>
+                </div>
+            </div>
+            
+            <div class="field">
+                <label style="font-size:0.8rem; text-transform:uppercase; letter-spacing:0.05em; color:#64748b;">Your Info</label>
+                <div class="field">
+                    <div class="ui left icon input">
+                        <i class="mail icon"></i>
+                        <input type="email" id="qsEmail" placeholder="your@email.com (Required to unlock)" required>
+                    </div>
+                </div>
+            </div>
+
+            <div class="ui divider"></div>
+
+            <div class="field">
+                <div class="ui checkbox toggle">
+                    <input type="checkbox" id="qsSimpleView">
+                    <label><strong>Simple Format</strong> (Hide detailed multipliers)</label>
+                </div>
+            </div>
+            
+            <div class="ui accordion field">
+                <div class="title" style="font-size:0.9rem; font-weight:600;">
+                    <i class="dropdown icon"></i> Customize Terms
+                </div>
+                <div class="content">
+                    <div class="field">
+                        <label>Revisions</label>
+                        <textarea id="qsTermsRevisions" rows="1" style="font-size:0.85rem;">{{ sys_settings.quote_terms_revisions | default('') }}</textarea>
+                    </div>
+                    <div class="field">
+                        <label>Payment</label>
+                        <textarea id="qsTermsPayment" rows="1" style="font-size:0.85rem;">{{ sys_settings.quote_terms_payment | default('') }}</textarea>
+                    </div>
+                    <div class="field">
+                        <label>Rights</label>
+                        <textarea id="qsTermsRights" rows="1" style="font-size:0.85rem;">{{ sys_settings.quote_terms_rights | default('') }}</textarea>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="field">
+                <label>Add Logo (Optional)</label>
+                <input type="file" id="qsUserLogo" accept="image/*" class="ui input">
+                <div style="font-size: 0.8rem; color: #64748b; margin-top: 5px;">
+                    Recommended: Transparent PNG or JPG, max height 100px.
+                </div>
+            </div>
+        </form>
+    </div>
+    <div class="actions" style="background:#f8fafc; border-top:1px solid #e2e8f0; padding:1.2rem;">
+        <div class="ui button basic cancel">Cancel</div>
+        <div class="ui button primary" id="saveDownloadBtn">
+            <i class="download icon"></i> Download PDF
+        </div>
+    </div>
+</div>
+
+<!-- Benchmark Modal -->
+<div class="ui tiny modal" id="benchmarkModal">
+    <i class="close icon"></i>
+    <div class="header">Contribute to FairUGC</div>
+    <div class="content">
+        <div class="modal-body">
+            <h3>Crowdsourced Benchmarking</h3>
+            <p>Help other creators by anonymously sharing what you charged for a similar project.</p>
+            <form id="benchmarkForm" class="ui form">
+                <!-- Hidden fields populated by JS -->
+                <input type="hidden" name="content_type" id="bm_content">
+                <input type="hidden" name="niche_slug" id="bm_niche">
+                <input type="hidden" name="experience_slug" id="bm_exp">
+                <input type="hidden" name="platform" id="bm_plat">
+                
+                <div class="field">
+                    <label>Actual Price Charged ($)</label>
+                    <div class="ui left icon input large">
+                        <i class="dollar sign icon"></i>
+                        <input type="number" name="actual_price" placeholder="e.g. 250" min="0" step="0.01" required>
+                    </div>
+                </div>
+                <button type="submit" class="ui button fluid huge green">Submit Data</button>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Include Detailed Information Section -->
+{% include "partials/home_details.njk" %}
+
+<!-- Data for JS Dynamic Rows -->
+<script>
+    window.baseRatesData = [
+        {% for br in base_rates %}
+        {slug: "{{ br.slug }}", name: "{{ br.name }}", price: {{ br.base_price }}, category: "{{ br.category }}"},
+        {% endfor %}
+    ];
+    window.platformsData = [
+        {% for p in platforms %}
+        {slug: "{{ p.slug }}", name: "{{ p.name }}"},
+        {% endfor %}
+    ];
+    window.complexitiesData = [
+        {% for c in complexities %}
+        {slug: "{{ c.slug }}", name: "{{ c.name }}"},
+        {% endfor %}
+    ];
+</script>
+{% endblock %}
+
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/tom-select@2.2.2/dist/js/tom-select.complete.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.28/jspdf.plugin.autotable.min.js"></script>
+<script src="/static/js/app-core.js"></script>
+<script src="/static/js/app-ui.js"></script>
+<script src="/static/js/app-logic.js"></script>
+<!-- Feature 4: Restore Global Wrappers for TAT/Organic -->
+<script>
+    // Global functions for Organic/TAT setting from HTML onclicks
+    window.setOrganic = function(val) {
+        if(window.fairUgcApp) window.fairUgcApp.setOrganic(val);
+    };
+    window.setTat = function(val) {
+        if(window.fairUgcApp) window.fairUgcApp.setTat(val);
+    }
+</script>
+{% endblock %}

@@ -1,18 +1,103 @@
-<!doctype html>
+{# TODO: wire site.url and sys_settings from Eleventy data #}
+{% set sys_settings = sys_settings or {} %}
+{% set page_title = title or 'FairUGC | Creator Rate Calculator & Resources' %}
+{% set page_description = meta_description or 'The industry standard UGC pricing calculator. Calculate fair rates for user-generated content, usage rights, and whitelisting based on real market data.' %}
+{% set page_keywords = meta_keywords or 'UGC calculator, creator rates, influencer pricing, user generated content, content creator salary, UGC usage rights, social media rates' %}
+{% set page_canonical = canonical or ((site.url | default('')) ~ page.url) %}
+{% set page_og_type = og_type or 'website' %}
+{% set page_og_title = og_title or page_title %}
+{% set page_og_description = og_description or page_description %}
+{% set page_og_image = og_image or ((site.url | default('')) ~ '/static/fair-ugc.png') %}
+<!DOCTYPE html>
 <html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>{% if title %}{{ title }} | {% endif %}Fair UGC</title>
-    <link rel="stylesheet" href="/static/css/base.css" />
-    <link rel="stylesheet" href="/static/css/components.css" />
-    <link rel="stylesheet" href="/static/css/index.css" />
-  </head>
-  <body>
-    {% include "partials/header.njk" %}
-    <main>
-      {{ content | safe }}
-    </main>
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ page_title }}</title>
+    <link rel="icon" href="/static/fair-ugc.png">
+    
+    <!-- SEO Meta Tags -->
+    <meta name="description" content="{{ page_description }}">
+    <meta name="keywords" content="{{ page_keywords }}">
+    <meta name="author" content="FairUGC">
+    <meta name="robots" content="index, follow">
+    <link rel="canonical" href="{{ page_canonical }}">
+
+    <!-- Open Graph / Facebook -->
+    <meta property="og:type" content="{{ page_og_type }}">
+    <meta property="og:url" content="{{ (site.url | default('')) ~ page.url }}">
+    <meta property="og:title" content="{{ page_og_title }}">
+    <meta property="og:description" content="{{ page_og_description }}">
+    <meta property="og:image" content="{{ page_og_image }}">
+
+    <!-- Twitter -->
+    <meta property="twitter:card" content="summary_large_image">
+    <meta property="twitter:url" content="{{ (site.url | default('')) ~ page.url }}">
+    <meta property="twitter:title" content="{{ page_og_title }}">
+    <meta property="twitter:description" content="{{ page_og_description }}">
+    <meta property="twitter:image" content="{{ page_og_image }}">
+
+    <!-- Schema.org JSON-LD -->
+    {% block schema %}
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "WebSite",
+      "name": "FairUGC",
+      "url": "{{ (site.url | default('')) ~ '/' }}",
+      "potentialAction": {
+        "@type": "SearchAction",
+        "target": "{{ (site.url | default('')) ~ '/resources?q={search_term_string}' }}",
+        "query-input": "required name=search_term_string"
+      }
+    }
+    </script>
+    {% endblock %}
+    
+    <!-- Analytics Code Injection -->
+    {% if sys_settings and sys_settings.analytics_code %}
+        {{ sys_settings.analytics_code | safe }}
+    {% endif %}
+    
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@500;600;700&display=swap" rel="stylesheet">
+    
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/semantic-ui/2.5.0/semantic.min.css">
+    <link rel="icon" href="/static/fair-ugc.png">
+    
+    <!-- Updated CSS Links: Split into Base and Components -->
+    <link rel="stylesheet" href="/static/css/base.css">
+    <link rel="stylesheet" href="/static/css/components.css">
+    
+    {% block styles %}{% endblock %}
+</head>
+<body>
+    
+    <!-- Top Ad Placement -->
+    {% if sys_settings and sys_settings.ad_code_top %}
+    <div class="ad-container top-ad">
+        {{ sys_settings.ad_code_top | safe }}
+    </div>
+    {% endif %}
+
+    <!-- TODO: wire flashed messages (Flask) to Eleventy (if needed). -->
+
+    {% block content %}{% endblock %}
+
+    {% block footer %}
     {% include "partials/footer.njk" %}
-  </body>
+    {% endblock %}
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jquery/3.6.0/jquery.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/semantic-ui/2.5.0/semantic.min.js"></script>
+    
+    <script>
+        $('.message .close').on('click', function() {
+            $(this).closest('.message').transition('fade');
+        });
+    </script>
+    {% block scripts %}{% endblock %}
+</body>
 </html>
