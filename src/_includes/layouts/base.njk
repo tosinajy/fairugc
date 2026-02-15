@@ -1,4 +1,3 @@
-{% set sys_settings = settings or sys_settings or {} %}
 {% set page_title = title or 'FairUGC | Creator Rate Calculator' %}
 {% set page_description = meta_description or 'The industry standard UGC pricing calculator. Calculate fair rates for user-generated content, usage rights, and whitelisting based on real market data.' %}
 {% set page_keywords = meta_keywords or 'UGC calculator, creator rates, influencer pricing, user generated content, content creator salary, UGC usage rights, social media rates' %}
@@ -48,11 +47,6 @@
     </script>
     {% endblock %}
     
-    <!-- Analytics Code Injection -->
-    {% if sys_settings and sys_settings.analytics_code %}
-        {{ sys_settings.analytics_code | safe }}
-    {% endif %}
-    
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@500;600;700&display=swap" rel="stylesheet">
@@ -69,13 +63,6 @@
 </head>
 <body>
     
-    <!-- Top Ad Placement -->
-    {% if sys_settings and sys_settings.ad_code_top %}
-    <div class="ad-container top-ad">
-        {{ sys_settings.ad_code_top | safe }}
-    </div>
-    {% endif %}
-
     {% block content %}{% endblock %}
 
     {% block footer %}

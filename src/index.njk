@@ -10,7 +10,6 @@ meta_description: "Instantly calculate fair rates for UGC videos, photos, and us
 {% set complexities = pricing.complexities or [] %}
 {% set experiences = pricing.experiences or [] %}
 {% set usage_rights = pricing.usageRights or [] %}
-{% set sys_settings = settings or sys_settings or {} %}
 
 {% block schema %}
 <script type="application/ld+json">
@@ -209,8 +208,8 @@ meta_description: "Instantly calculate fair rates for UGC videos, photos, and us
                 </div>
                 <div class="step-body">
                     <h5 class="ui header dividing" style="font-size: 0.9rem; color: var(--text-muted); margin-bottom: 10px;">Paid Ads (Dark Posting - Ads Manager)</h5>
-                    <div class="usage-grid">
-                        {% for usage in usage_rights if usage.slug and ('ads_' in usage.slug or usage.slug == 'perpetual') %}
+                    <div class="usage-grid" id="usageGridAds">
+                        {% for usage in usage_rights if usage.slug and (usage.slug == 'ads_30' or usage.slug == 'ads_90' or usage.slug == 'ads_365' or usage.slug == 'perpetual') %}
                         <div class="usage-card {{ 'premium-border' if usage.is_premium else '' }}"
                              data-target-slug="{{ usage.slug }}"
                              data-is-perpetual="{{ 'true' if usage.slug == 'perpetual' else 'false' }}">
@@ -233,8 +232,8 @@ meta_description: "Instantly calculate fair rates for UGC videos, photos, and us
                     </div>
 
                     <h5 class="ui header dividing" style="font-size: 0.9rem; color: var(--text-muted); margin-top: 20px; margin-bottom: 10px;">Whitelisting (Spark Ads - Boost My Post)</h5>
-                    <div class="usage-grid">
-                        {% for usage in usage_rights if usage.slug and ('whitelist_' in usage.slug) %}
+                    <div class="usage-grid" id="usageGridWhitelist">
+                        {% for usage in usage_rights if usage.slug and (usage.slug == 'whitelist_30' or usage.slug == 'whitelist_90' or usage.slug == 'whitelist_365') %}
                         <div class="usage-card" data-target-slug="{{ usage.slug }}">
                             <div class="row-info" style="margin-bottom: 5px;">
                                 <span class="row-title" style="font-size: 0.8rem; display: block; line-height: 1.2;">{{ usage.name }}</span>
@@ -295,11 +294,7 @@ meta_description: "Instantly calculate fair rates for UGC videos, photos, and us
                     </div>
                     
                     <!-- Feature 5: Blur Toggle Logic -->
-                    {% if sys_settings.show_blurred_preview %}
                     <div id="breakdownContent" class="breakdown-content blur-content">
-                    {% else %}
-                    <div id="breakdownContent" class="breakdown-content" style="display:none;">
-                    {% endif %}
                         <!-- Granular Items -->
                         <div id="bdItemsContainer" style="margin-bottom:10px;"></div>
                         
@@ -367,13 +362,6 @@ meta_description: "Instantly calculate fair rates for UGC videos, photos, and us
                 </div>
             </div>
             
-            <!-- Bottom Ad Placement -->
-            {% if sys_settings and sys_settings.ad_code_bottom %}
-            <div class="ad-container bottom-ad" style="margin-top: 1rem;">
-                {{ sys_settings.ad_code_bottom | safe }}
-            </div>
-            {% endif %}
-
             <div id="pitchPanel" class="pitch-container hidden">
                 <div class="pitch-head">
                     <h4>Pitch Draft</h4>
@@ -468,15 +456,15 @@ meta_description: "Instantly calculate fair rates for UGC videos, photos, and us
                 <div class="content">
                     <div class="field">
                         <label>Revisions</label>
-                        <textarea id="qsTermsRevisions" rows="1" style="font-size:0.85rem;">{{ sys_settings.quote_terms_revisions | default('') }}</textarea>
+                        <textarea id="qsTermsRevisions" rows="1" style="font-size:0.85rem;">Includes 1 round of creative edits. Technical errors fixed free.</textarea>
                     </div>
                     <div class="field">
                         <label>Payment</label>
-                        <textarea id="qsTermsPayment" rows="1" style="font-size:0.85rem;">{{ sys_settings.quote_terms_payment | default('') }}</textarea>
+                        <textarea id="qsTermsPayment" rows="1" style="font-size:0.85rem;">50% Deposit required to start scripting. Balance due upon delivery.</textarea>
                     </div>
                     <div class="field">
                         <label>Rights</label>
-                        <textarea id="qsTermsRights" rows="1" style="font-size:0.85rem;">{{ sys_settings.quote_terms_rights | default('') }}</textarea>
+                        <textarea id="qsTermsRights" rows="1" style="font-size:0.85rem;">Raw footage not included unless purchased as an add-on.</textarea>
                     </div>
                 </div>
             </div>
@@ -502,21 +490,18 @@ meta_description: "Instantly calculate fair rates for UGC videos, photos, and us
 
 <!-- Data for JS Dynamic Rows -->
 <script>
-    window.baseRatesData = [
-        {% for br in base_rates %}
-        {slug: "{{ br.slug }}", name: "{{ br.name }}", price: {{ br.base_price }}, category: "{{ br.category }}"},
-        {% endfor %}
-    ];
-    window.platformsData = [
-        {% for p in platforms %}
-        {slug: "{{ p.slug }}", name: "{{ p.name }}"},
-        {% endfor %}
-    ];
-    window.complexitiesData = [
-        {% for c in complexities %}
-        {slug: "{{ c.slug }}", name: "{{ c.name }}"},
-        {% endfor %}
-    ];
+    window.baseRatesData = ({{ (base_rates | default([])) | dump | safe }}).map((b) => ({
+        slug: b.slug,
+        name: b.name,
+        price: b.base_price,
+        category: b.category
+    }));
+    window.platformsData = {{ (platforms | default([])) | dump | safe }};
+    window.complexitiesData = {{ (complexities | default([])) | dump | safe }};
+    window.nichesData = {{ (niches | default([])) | dump | safe }};
+    window.experiencesData = {{ (experiences | default([])) | dump | safe }};
+    window.usageRightsData = {{ (usage_rights | default([])) | dump | safe }};
+    window.bundlesData = {{ (pricing.bundles or []) | dump | safe }};
 </script>
 {% endblock %}
 
@@ -535,7 +520,10 @@ meta_description: "Instantly calculate fair rates for UGC videos, photos, and us
     };
     window.setTat = function(val) {
         if(window.fairUgcApp) window.fairUgcApp.setTat(val);
-    }
+    };
+    window.triggerCalc = function() {
+        if (window.FairUGC && FairUGC.logic) FairUGC.logic.triggerCalc();
+    };
 </script>
 {% endblock %}
 

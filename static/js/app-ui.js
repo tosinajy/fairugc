@@ -19,6 +19,47 @@ FairUGC.ui = {
         }
     },
 
+    renderUsageCards: function() {
+        const data = window.usageRightsData || [];
+        const adsTargets = ['ads_30', 'ads_90', 'ads_365', 'perpetual'];
+        const whitelistTargets = ['whitelist_30', 'whitelist_90', 'whitelist_365'];
+        
+        const makeCard = (u) => {
+            const isPremium = !!u.is_premium;
+            const badge = u.flat_fee > 0
+                ? `$${Math.round(u.flat_fee)} Flat`
+                : `+${Math.round((u.multiplier || 0) * 100)}%`;
+            return `
+                <div class="usage-card ${isPremium ? 'premium-border' : ''}"
+                     data-target-slug="${u.slug}"
+                     data-is-perpetual="${u.slug === 'perpetual' ? 'true' : 'false'}">
+                    <div class="row-info" style="margin-bottom: 5px;">
+                        <span class="row-title" style="font-size: 0.8rem; display: block; line-height: 1.2;">${u.name}</span>
+                        <span class="row-badge ${isPremium ? 'premium' : ''}" style="font-size: 0.7rem; margin-top: 4px; display: inline-block;">
+                            ${badge}
+                        </span>
+                    </div>
+                    <div class="switch">
+                        <input type="checkbox" name="usage" value="${u.slug}" id="cb_${u.slug}">
+                        <span class="slider round"></span>
+                    </div>
+                </div>
+            `;
+        };
+        
+        const adsGrid = document.getElementById('usageGridAds');
+        if (adsGrid && adsGrid.children.length === 0) {
+            const adsCards = data.filter(u => adsTargets.includes(u.slug)).map(makeCard).join('');
+            adsGrid.innerHTML = adsCards;
+        }
+        
+        const whitelistGrid = document.getElementById('usageGridWhitelist');
+        if (whitelistGrid && whitelistGrid.children.length === 0) {
+            const wlCards = data.filter(u => whitelistTargets.includes(u.slug)).map(makeCard).join('');
+            whitelistGrid.innerHTML = wlCards;
+        }
+    },
+
     initTomSelect: function() {
         if (FairUGC.els.nicheSelect) {
             new TomSelect('#nicheSelect', {

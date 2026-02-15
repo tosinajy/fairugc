@@ -45,6 +45,7 @@ FairUGC.logic = {
         const usage = Array.from(FairUGC.els.usageCheckboxes).filter(c => c.checked).map(c => c.value);
         const applyDiscounts = FairUGC.els.applyDiscounts ? FairUGC.els.applyDiscounts.checked : true;
         
+        let data = null;
         try {
             const res = await fetch('/calculate', {
                 method: 'POST',
@@ -64,20 +65,200 @@ FairUGC.logic = {
             });
             
             if (res.ok) {
-                const data = await res.json();
-                const fmt = (n) => n.toLocaleString();
-                
-                if(FairUGC.els.minPrice) FairUGC.utils.animateNum(FairUGC.els.minPrice, data.min_price);
-                if(FairUGC.els.maxPrice) FairUGC.utils.animateNum(FairUGC.els.maxPrice, data.max_price);
-                if(FairUGC.els.mobileMin) FairUGC.els.mobileMin.textContent = fmt(data.min_price);
-                if(FairUGC.els.mobileMax) FairUGC.els.mobileMax.textContent = fmt(data.max_price);
-
-                if (data.breakdown) {
-                    FairUGC.state.currentBreakdown = data.breakdown;
-                    FairUGC.ui.updateBreakdownUI(data.breakdown);
-                }
+                data = await res.json();
             }
         } catch (e) { console.error(e); }
+        
+        if (!data || typeof data?.min_price !== 'number' || typeof data?.max_price !== 'number') {
+            data = FairUGC.logic.calculateLocal(items, usage, applyDiscounts);
+        }
+        
+        if (!data) return;
+        const fmt = (n) => Number(n ?? 0).toLocaleString();
+        
+        if(FairUGC.els.minPrice) FairUGC.utils.animateNum(FairUGC.els.minPrice, data.min_price);
+        if(FairUGC.els.maxPrice) FairUGC.utils.animateNum(FairUGC.els.maxPrice, data.max_price);
+        if(FairUGC.els.mobileMin) FairUGC.els.mobileMin.textContent = fmt(data.min_price);
+        if(FairUGC.els.mobileMax) FairUGC.els.mobileMax.textContent = fmt(data.max_price);
+
+        if (data.breakdown) {
+            FairUGC.state.currentBreakdown = data.breakdown;
+            FairUGC.ui.updateBreakdownUI(data.breakdown);
+        }
+    },
+
+    calculateLocal: function(items, usage, applyDiscounts) {
+        const dataList = {
+            baseRates: window.baseRatesData || [],
+            platforms: window.platformsData || [],
+            complexities: window.complexitiesData || [],
+            niches: window.nichesData || [],
+            experiences: window.experiencesData || [],
+            usageRights: window.usageRightsData || [],
+            bundles: window.bundlesData || []
+        };
+        
+        const findBySlug = (list, slug) => list.find(i => i.slug === slug);
+        const niche = findBySlug(dataList.niches, FairUGC.state.niche) || { multiplier: 1.0 };
+        const exp = findBySlug(dataList.experiences, FairUGC.state.experience) || { multiplier: 1.0 };
+        const organicFactor = FairUGC.state.organicUsage === 'posted' ? 1.3 : 1.0;
+        const tatFactor = FairUGC.state.turnaroundTime === 'rush' ? 1.5 : (FairUGC.state.turnaroundTime === 'expedited' ? 1.25 : 1.0);
+        const globalFactor = niche.multiplier * exp.multiplier * organicFactor * tatFactor;
+
+        let baseCreativeTotal = 0;
+        let passThroughTotal = 0;
+        const breakdownItems = [];
+        
+        items.forEach(item => {
+            if (!item.slug) return;
+            const isExpense = item.slug === 'expense_misc';
+            const qty = Number(item.quantity || 0);
+            const customRate = item.custom_rate !== null && item.custom_rate !== '' ? Number(item.custom_rate) : null;
+            
+            if (isExpense) {
+                const unit = customRate || 0;
+                const total = unit * qty;
+                passThroughTotal += total;
+                breakdownItems.push({
+                    name: item.name_override || 'Expense',
+                    quantity: qty || 1,
+                    unit_price: unit,
+                    total: total,
+                    category: 'pass_through',
+                    details: 'Pass-Through Cost'
+                });
+                return;
+            }
+            
+            const base = findBySlug(dataList.baseRates, item.slug);
+            if (!base) return;
+            const platform = findBySlug(dataList.platforms, item.platform) || { multiplier: 1.0, name: 'Standard' };
+            const complexity = findBySlug(dataList.complexities, item.complexity) || { multiplier: 1.0, name: 'Standard' };
+            
+            let unitBase = customRate !== null ? customRate : Number(base.price || 0);
+            let itemMultiplier = platform.multiplier * complexity.multiplier;
+            if (item.add_resize) itemMultiplier *= 1.25;
+            if (item.add_raw) itemMultiplier *= 1.5;
+            
+            let itemTotal = unitBase * qty * itemMultiplier;
+            
+            // Hook variations (flat add-on)
+            if (item.hook_quantity && item.hook_quantity > 0) {
+                itemTotal += item.hook_quantity * 50;
+            }
+            
+            baseCreativeTotal += itemTotal;
+            
+            const detailsParts = [
+                `${platform.name} x${platform.multiplier}`,
+                `${complexity.name} x${complexity.multiplier}`
+            ];
+            if (item.add_resize) detailsParts.push('Resize +25%');
+            if (item.add_raw) detailsParts.push('Raw Files +50%');
+            if (item.hook_quantity && item.hook_quantity > 0) detailsParts.push(`Hooks x${item.hook_quantity}`);
+            
+            breakdownItems.push({
+                name: base.name,
+                quantity: qty,
+                unit_price: unitBase,
+                total: itemTotal * globalFactor,
+                category: base.category,
+                details: detailsParts.join(', ')
+            });
+        });
+        
+        const productionTotal = baseCreativeTotal * globalFactor;
+        
+        // Bundle discounts
+        let discountAmount = 0;
+        let activeBundleName = null;
+        let discountPercent = 0;
+        if (applyDiscounts && dataList.bundles.length > 0) {
+            const qtyBySlug = items.reduce((acc, i) => {
+                if (i.slug) acc[i.slug] = (acc[i.slug] || 0) + (Number(i.quantity || 0));
+                return acc;
+            }, {});
+            
+            dataList.bundles.forEach(b => {
+                if (!b.is_active) return;
+                const reqs = b.requirements || {};
+                const meets = Object.keys(reqs).every(slug => (qtyBySlug[slug] || 0) >= reqs[slug]);
+                if (meets) {
+                    const amt = productionTotal * b.discount_percent;
+                    if (amt > discountAmount) {
+                        discountAmount = amt;
+                        discountPercent = b.discount_percent;
+                        activeBundleName = b.name;
+                    }
+                }
+            });
+        }
+        
+        // Usage rights
+        const usageItems = [];
+        let usageTotal = 0;
+        usage.forEach(slug => {
+            const u = findBySlug(dataList.usageRights, slug);
+            if (!u) return;
+            const flatFee = Number(u.flat_fee || 0);
+            const isFlat = flatFee > 0;
+            const cost = isFlat ? flatFee : productionTotal * Number(u.multiplier || 0);
+            usageTotal += cost;
+            usageItems.push({
+                name: u.name,
+                rate: Number(u.multiplier || 0),
+                cost: cost,
+                is_flat: isFlat
+            });
+        });
+        
+        let subtotal = productionTotal + usageTotal - discountAmount;
+        
+        let isRetainer = !!FairUGC.state.isRetainer;
+        let retainerMonths = Number(FairUGC.state.retainerMonths || 1);
+        let retainerDiscountAmount = 0;
+        let monthlyTotal = subtotal;
+        let totalBeforeDiscount = productionTotal + usageTotal + passThroughTotal + Number(FairUGC.state.manualAdjustment || 0);
+        if (isRetainer) {
+            totalBeforeDiscount = (productionTotal + usageTotal) * retainerMonths + passThroughTotal + Number(FairUGC.state.manualAdjustment || 0);
+            const total = subtotal * retainerMonths;
+            if (retainerMonths >= 3) {
+                retainerDiscountAmount = total * 0.1;
+            }
+            subtotal = total - retainerDiscountAmount;
+        }
+        
+        const manualAdj = Number(FairUGC.state.manualAdjustment || 0);
+        const contractTotal = subtotal + passThroughTotal + manualAdj;
+        let minPrice = Math.round(contractTotal);
+        let maxPrice = Math.round(totalBeforeDiscount - (discountAmount || 0) - (retainerDiscountAmount || 0));
+        if (maxPrice < minPrice) maxPrice = minPrice;
+        
+        return {
+            min_price: minPrice,
+            max_price: maxPrice,
+            breakdown: {
+                items: breakdownItems,
+                discount_amount: discountAmount,
+                active_bundle_name: activeBundleName,
+                discount_percent: discountPercent,
+                retainer_discount_amount: retainerDiscountAmount,
+                retainer_months: retainerMonths,
+                niche_factor: niche.multiplier,
+                exp_factor: exp.multiplier,
+                organic_factor: organicFactor,
+                tat_factor: tatFactor,
+                turnaround_time: FairUGC.state.turnaroundTime || 'standard',
+                usage_items: usageItems,
+                addons_items: [],
+                pass_through_total: passThroughTotal,
+                manual_adjustment: manualAdj,
+                contract_total: contractTotal,
+                production_total: productionTotal,
+                is_retainer: isRetainer,
+                monthly_total: monthlyTotal
+            }
+        };
     },
 
         handleUnifiedSubmit: function(e) {
@@ -136,7 +317,10 @@ FairUGC.logic = {
                     if(res.ok) {
                         const data = await res.json();
                         const clientName = FairUGC.els.qsClientName.value || '[Brand Name]';
-                        document.getElementById('pitchText').value = data.content.replace('{brand_name}', clientName);
+                        const template = data && typeof data.content === 'string'
+                            ? data.content
+                            : "Hi {brand_name},\n\nThanks for reaching out. Based on the scope, the estimated range is " + estimated_price + ". This includes " + itemSummary + ".\n\nIf you want to proceed, I can share a formal scope of work and timeline.\n\nBest,\n[Your Name]";
+                        document.getElementById('pitchText').value = template.replace('{brand_name}', clientName);
                     }
                 } catch(e) { console.error("Pitch Error", e); }
             }
@@ -510,6 +694,8 @@ FairUGC.logic = {
     init: function() {
         const $ = window.jQuery;
         
+        FairUGC.ui.renderUsageCards();
+
         // Cache Elements in FairUGC.els
         FairUGC.els = {
             itemsContainer: document.getElementById('itemsContainer'),

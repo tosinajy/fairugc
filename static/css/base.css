@@ -248,15 +248,6 @@ body.dark-mode .app-footer { background: var(--bg-card); }
     }
 }
 
-/* Ad Container */
-.ad-container {
-    background: var(--bg-app);
-    border: 1px dashed var(--border-soft);
-    padding: 10px;
-    text-align: center;
-    border-radius: var(--radius-lg);
-    overflow: hidden;
-}
 .top-ad {
     max-width: 1200px;
     margin: 1rem auto;
