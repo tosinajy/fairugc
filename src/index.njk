@@ -4,12 +4,12 @@ meta_description: "Instantly calculate fair rates for UGC videos, photos, and us
 ---
 {% extends "layouts/base.njk" %}
 
-{% set base_rates = base_rates or [] %}
-{% set platforms = platforms or [] %}
-{% set niches = niches or [] %}
-{% set complexities = complexities or [] %}
-{% set experiences = experiences or [] %}
-{% set usage_rights = usage_rights or [] %}
+{% set base_rates = pricing.baseRates or [] %}
+{% set platforms = pricing.platformFormats or [] %}
+{% set niches = pricing.niches or [] %}
+{% set complexities = pricing.complexities or [] %}
+{% set experiences = pricing.experiences or [] %}
+{% set usage_rights = pricing.usageRights or [] %}
 {% set sys_settings = settings or sys_settings or {} %}
 
 {% block schema %}
@@ -581,4 +581,5 @@ meta_description: "Instantly calculate fair rates for UGC videos, photos, and us
     }
 </script>
 {% endblock %}
+
 
