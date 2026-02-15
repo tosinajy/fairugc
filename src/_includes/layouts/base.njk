@@ -1,4 +1,3 @@
-{# TODO: wire site.url and sys_settings from Eleventy data #}
 {% set sys_settings = settings or sys_settings or {} %}
 {% set page_title = title or 'FairUGC | Creator Rate Calculator' %}
 {% set page_description = meta_description or 'The industry standard UGC pricing calculator. Calculate fair rates for user-generated content, usage rights, and whitelisting based on real market data.' %}
@@ -77,8 +76,6 @@
     </div>
     {% endif %}
 
-    <!-- TODO: wire flashed messages (Flask) to Eleventy (if needed). -->
-
     {% block content %}{% endblock %}
 
     {% block footer %}
@@ -96,4 +93,5 @@
     {% block scripts %}{% endblock %}
 </body>
 </html>
+
 

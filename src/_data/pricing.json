@@ -198,12 +198,6 @@
       "sort_order": 20
     },
     {
-      "slug": "rush_fee",
-      "name": "Rush Delivery (48h)",
-      "multiplier": 0.5,
-      "sort_order": 21
-    },
-    {
       "slug": "exclusivity",
       "name": "Exclusivity (Industry)",
       "multiplier": 1.0,
@@ -229,3 +223,4 @@
     }
   ]
 }
+
