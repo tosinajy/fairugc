@@ -1,6 +1,7 @@
 # Removal Report
 
 ## Deleted Files
+
 - `auth_utils.py`
 - `reset_admin.py`
 - `routes/admin.py`
@@ -12,6 +13,7 @@
 - `templates/admin/` (entire directory)
 
 ## Remaining Public Pages/Endpoints
+
 - `/` (home/calculator)
 - `/about`
 - `/privacy`
@@ -23,6 +25,7 @@
 - `/api/track/event` (POST API)
 
 ## Intentionally Retained Shared Utilities
+
 - Pricing engine logic in `routes/public.py`
 - Rate calculation schemas in `schemas.py`
 - Shared pricing/models in `models.py`

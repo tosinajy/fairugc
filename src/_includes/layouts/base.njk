@@ -69,12 +69,16 @@
     {% include "partials/footer.njk" %}
     {% endblock %}
 
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/jquery/3.6.0/jquery.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/semantic-ui/2.5.0/semantic.min.js"></script>
+    <script defer src="https://cdnjs.cloudflare.com/ajax/libs/jquery/3.6.0/jquery.min.js"></script>
+    <script defer src="https://cdnjs.cloudflare.com/ajax/libs/semantic-ui/2.5.0/semantic.min.js"></script>
     
     <script>
-        $('.message .close').on('click', function() {
-            $(this).closest('.message').transition('fade');
+        document.addEventListener('DOMContentLoaded', function () {
+            if (window.jQuery) {
+                $('.message .close').on('click', function() {
+                    $(this).closest('.message').transition('fade');
+                });
+            }
         });
     </script>
     {% block scripts %}{% endblock %}

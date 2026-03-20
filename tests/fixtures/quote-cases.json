@@ -1,0 +1,347 @@
+[
+  {
+    "name": "baseline_single_video",
+    "inputs": {
+      "items": [
+        {
+          "slug": "video",
+          "platform": "vertical",
+          "complexity": "simple",
+          "quantity": 1,
+          "custom_rate": null,
+          "add_resize": false,
+          "add_raw": false,
+          "hook_quantity": 0
+        }
+      ],
+      "usage": [],
+      "applyDiscounts": true,
+      "niche": "lifestyle",
+      "experience": "beginner",
+      "organicUsage": "drive",
+      "turnaroundTime": "standard",
+      "isRetainer": false,
+      "retainerMonths": 1,
+      "manualAdjustment": 0
+    },
+    "expectedTotal": 120,
+    "expectedLineItems": [
+      {
+        "type": "creative",
+        "name": "UGC Video",
+        "total": 120
+      }
+    ]
+  },
+  {
+    "name": "usage_and_adjustment_case",
+    "inputs": {
+      "items": [
+        {
+          "slug": "video",
+          "platform": "horizontal",
+          "complexity": "broll",
+          "quantity": 3,
+          "custom_rate": null,
+          "add_resize": true,
+          "add_raw": false,
+          "hook_quantity": 2
+        },
+        {
+          "slug": "expense_misc",
+          "quantity": 2,
+          "custom_rate": 200,
+          "name_override": "Props and Shipping"
+        }
+      ],
+      "usage": ["ads_90", "whitelist_30"],
+      "applyDiscounts": true,
+      "niche": "tech",
+      "experience": "pro",
+      "organicUsage": "posted",
+      "turnaroundTime": "expedited",
+      "isRetainer": false,
+      "retainerMonths": 1,
+      "manualAdjustment": 100
+    },
+    "expectedTotal": 8521.469726562502,
+    "expectedLineItems": [
+      {
+        "type": "discount",
+        "name": "3 Video Starter Pack",
+        "total": -422.1826171875001
+      },
+      {
+        "type": "usage",
+        "name": "Paid Ads (90 Days)",
+        "total": 2110.9130859375005
+      },
+      {
+        "type": "usage",
+        "name": "Whitelisting (30 Days)",
+        "total": 2110.9130859375005
+      },
+      {
+        "type": "manual_adjustment",
+        "name": "Manual Adjustment",
+        "total": 100
+      }
+    ]
+  },
+  {
+    "name": "retainer_discount_case",
+    "inputs": {
+      "items": [
+        {
+          "slug": "video",
+          "platform": "vertical",
+          "complexity": "simple",
+          "quantity": 5,
+          "custom_rate": null,
+          "add_resize": false,
+          "add_raw": false,
+          "hook_quantity": 0
+        },
+        {
+          "slug": "expense_misc",
+          "quantity": 1,
+          "custom_rate": 50,
+          "name_override": "Travel"
+        }
+      ],
+      "usage": ["perpetual", "raw_footage"],
+      "applyDiscounts": true,
+      "niche": "beauty",
+      "experience": "intermediate",
+      "organicUsage": "drive",
+      "turnaroundTime": "rush",
+      "isRetainer": true,
+      "retainerMonths": 4,
+      "manualAdjustment": -200
+    },
+    "expectedTotal": 19006.5,
+    "expectedLineItems": [
+      {
+        "type": "discount",
+        "name": "5 Video Scaling Pack",
+        "total": -247.5
+      },
+      {
+        "type": "retainer_discount",
+        "name": "Long Term Discount",
+        "total": -2128.5
+      },
+      {
+        "type": "manual_adjustment",
+        "name": "Manual Adjustment",
+        "total": -200
+      }
+    ]
+  },
+  {
+    "name": "usage_ads_30_case",
+    "inputs": {
+      "items": [
+        {
+          "slug": "video",
+          "platform": "vertical",
+          "complexity": "simple",
+          "quantity": 1,
+          "custom_rate": null,
+          "add_resize": false,
+          "add_raw": false,
+          "hook_quantity": 0
+        }
+      ],
+      "usage": ["ads_30"],
+      "applyDiscounts": false,
+      "niche": "lifestyle",
+      "experience": "intermediate",
+      "organicUsage": "drive",
+      "turnaroundTime": "standard",
+      "isRetainer": false,
+      "retainerMonths": 1,
+      "manualAdjustment": 0
+    },
+    "expectedTotal": 195,
+    "expectedLineItems": [
+      {
+        "type": "usage",
+        "name": "Paid Ads (30 Days)",
+        "total": 45
+      }
+    ]
+  },
+  {
+    "name": "usage_whitelist_365_case",
+    "inputs": {
+      "items": [
+        {
+          "slug": "video",
+          "platform": "vertical",
+          "complexity": "simple",
+          "quantity": 1,
+          "custom_rate": null,
+          "add_resize": false,
+          "add_raw": false,
+          "hook_quantity": 0
+        }
+      ],
+      "usage": ["whitelist_365"],
+      "applyDiscounts": false,
+      "niche": "lifestyle",
+      "experience": "intermediate",
+      "organicUsage": "drive",
+      "turnaroundTime": "standard",
+      "isRetainer": false,
+      "retainerMonths": 1,
+      "manualAdjustment": 0
+    },
+    "expectedTotal": 375,
+    "expectedLineItems": [
+      {
+        "type": "usage",
+        "name": "Whitelisting (1 Year)",
+        "total": 225
+      }
+    ]
+  },
+  {
+    "name": "usage_perpetual_case",
+    "inputs": {
+      "items": [
+        {
+          "slug": "video",
+          "platform": "vertical",
+          "complexity": "simple",
+          "quantity": 1,
+          "custom_rate": null,
+          "add_resize": false,
+          "add_raw": false,
+          "hook_quantity": 0
+        }
+      ],
+      "usage": ["perpetual"],
+      "applyDiscounts": false,
+      "niche": "lifestyle",
+      "experience": "intermediate",
+      "organicUsage": "drive",
+      "turnaroundTime": "standard",
+      "isRetainer": false,
+      "retainerMonths": 1,
+      "manualAdjustment": 0
+    },
+    "expectedTotal": 600,
+    "expectedLineItems": [
+      {
+        "type": "usage",
+        "name": "Perpetual Buyout",
+        "total": 450
+      }
+    ]
+  },
+  {
+    "name": "bundle_5_threshold_case",
+    "inputs": {
+      "items": [
+        {
+          "slug": "video",
+          "platform": "vertical",
+          "complexity": "simple",
+          "quantity": 5,
+          "custom_rate": null,
+          "add_resize": false,
+          "add_raw": false,
+          "hook_quantity": 0
+        }
+      ],
+      "usage": [],
+      "applyDiscounts": true,
+      "niche": "lifestyle",
+      "experience": "intermediate",
+      "organicUsage": "drive",
+      "turnaroundTime": "standard",
+      "isRetainer": false,
+      "retainerMonths": 1,
+      "manualAdjustment": 0
+    },
+    "expectedTotal": 600,
+    "expectedLineItems": [
+      {
+        "type": "discount",
+        "name": "5 Video Scaling Pack",
+        "total": -150
+      }
+    ]
+  },
+  {
+    "name": "floor_guardrail_case",
+    "inputs": {
+      "items": [
+        {
+          "slug": "video",
+          "platform": "vertical",
+          "complexity": "simple",
+          "quantity": 1,
+          "custom_rate": null,
+          "add_resize": false,
+          "add_raw": false,
+          "hook_quantity": 0
+        }
+      ],
+      "usage": [],
+      "applyDiscounts": false,
+      "niche": "lifestyle",
+      "experience": "beginner",
+      "organicUsage": "drive",
+      "turnaroundTime": "standard",
+      "isRetainer": false,
+      "retainerMonths": 1,
+      "manualAdjustment": 0,
+      "_guardrailCase": "floor"
+    },
+    "expectedTotal": 200,
+    "expectedLineItems": [
+      {
+        "type": "creative",
+        "name": "UGC Video",
+        "total": 120
+      }
+    ]
+  },
+  {
+    "name": "cap_guardrail_case",
+    "inputs": {
+      "items": [
+        {
+          "slug": "video",
+          "platform": "vertical",
+          "complexity": "simple",
+          "quantity": 1,
+          "custom_rate": null,
+          "add_resize": false,
+          "add_raw": false,
+          "hook_quantity": 0
+        }
+      ],
+      "usage": ["perpetual"],
+      "applyDiscounts": false,
+      "niche": "lifestyle",
+      "experience": "pro",
+      "organicUsage": "drive",
+      "turnaroundTime": "standard",
+      "isRetainer": false,
+      "retainerMonths": 1,
+      "manualAdjustment": 0,
+      "_guardrailCase": "cap"
+    },
+    "expectedTotal": 500,
+    "expectedLineItems": [
+      {
+        "type": "usage",
+        "name": "Perpetual Buyout",
+        "total": 675
+      }
+    ]
+  }
+]

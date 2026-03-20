@@ -1,6 +1,7 @@
 # QA Checklist
 
 Manual checks:
+
 - Asset loading (CSS/JS/images) on `/` and `/about`.
 - Pricing data rendering (content list, niche list, experience buttons populated).
 - Pitch templates rendering (Generate Pitch works and text appears).

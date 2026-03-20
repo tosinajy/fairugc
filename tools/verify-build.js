@@ -54,7 +54,7 @@ const hits = scan();
 
 if (hits.length > 0) {
   console.error('Forbidden strings found in _site output:');
-  hits.forEach(h => {
+  hits.forEach((h) => {
     const rel = path.relative(root, h.file);
     console.error(`- ${rel}: ${h.term}`);
   });

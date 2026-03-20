@@ -1,0 +1,166 @@
+---
+pagination:
+  data: pseoPages
+  size: 1
+  alias: pseo
+permalink: "/{{ pseo.route }}/"
+tags:
+  - pseo
+eleventyComputed:
+  title: "{{ pseo.seoTitle }} in 2026 | {{ pseo.intent }} for Creators and Brands"
+  meta_description: "Learn {{ pseo.primaryKeyword }} in 2026 with a practical breakdown of deliverables, usage rights, and negotiation structure. Includes embedded UGC calculator and FAQ."
+  canonical: "{{ (site.url | default('')) ~ '/' ~ pseo.route ~ '/' }}"
+---
+{% extends "layouts/base.njk" %}
+
+{% block schema %}
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "FAQPage",
+      "mainEntity": [
+        {% for item in pseo.faq %}
+        {
+          "@type": "Question",
+          "name": {{ item.q | dump | safe }},
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": {{ item.a | dump | safe }}
+          }
+        }{{ "," if not loop.last else "" }}
+        {% endfor %}
+      ]
+    },
+    {
+      "@type": "HowTo",
+      "name": "How to price {{ pseo.topicLabel }} in 2026",
+      "step": [
+        { "@type": "HowToStep", "name": "Define deliverables and output volume" },
+        { "@type": "HowToStep", "name": "Select usage rights and licensing duration" },
+        { "@type": "HowToStep", "name": "Apply timeline and complexity adjustments" },
+        { "@type": "HowToStep", "name": "Validate quote with calculator and finalize terms" }
+      ]
+    }
+  ]
+}
+</script>
+{% endblock %}
+
+{% block content %}
+{% include "partials/nav.njk" %}
+
+<main class="ui container" style="margin-top:3rem; margin-bottom:4rem; max-width:980px;">
+  <article class="ui segment pseo-article" style="padding:2.2rem 2.4rem; border-radius:16px; border:1px solid var(--border-soft);">
+    <header style="margin-bottom:1.8rem;">
+      <p style="text-transform:uppercase; letter-spacing:0.06em; color:var(--text-muted); font-size:0.78rem; margin-bottom:8px;">{{ pseo.intent }} · 2026</p>
+      <h1 style="font-size:2rem; line-height:1.2; margin-bottom:0.9rem;">{{ pseo.seoTitle }}: 2026 Intent Guide</h1>
+      <p style="font-size:1.05rem; color:var(--text-muted); line-height:1.7;">
+        This page is built for decision-making, not guesswork. If you are searching for <strong>{{ pseo.primaryKeyword }}</strong>, you need a framework that keeps quality high,
+        protects usage rights, and still gives brands a practical path to start. The structure below explains exactly how to scope, quote, and negotiate without turning your pricing into
+        an arbitrary number. For deeper context, review the <a href="/guides/usage-rights/">usage rights guide for creators</a> and the <a href="/guides/pitch-guide/">UGC pitch guide for negotiating quotes</a>.
+      </p>
+    </header>
+
+    <section style="margin-bottom:1.8rem;">
+      <h2 style="font-size:1.35rem; margin-bottom:10px;">Embedded Calculator</h2>
+      <p style="color:var(--text-muted); line-height:1.7;">
+        Use this embedded calculator to model production scope, rights, and timeline. Keep the on-page guidance open while you adjust inputs so you can see how each commercial decision
+        changes total value.
+      </p>
+      <iframe src="/" title="FairUGC Calculator" loading="lazy" style="width:100%; height:720px; border:1px solid var(--border-soft); border-radius:12px; background:white;"></iframe>
+    </section>
+
+    <section style="margin-bottom:1.4rem;">
+      <h2 style="font-size:1.35rem; margin-bottom:12px;">How To Price {{ pseo.topicLabel }} Without Undercutting</h2>
+      <p style="line-height:1.8; margin-bottom:12px;">
+        Strong pricing starts by separating value buckets. Production effort is one bucket, paid media rights are another, and timeline acceleration is a third. Most low-margin quotes fail
+        because everything gets collapsed into one headline number. When that happens, brands cannot evaluate tradeoffs and creators cannot defend scope with confidence. Instead, structure a quote
+        so each lever is visible: deliverables, usage rights, and speed.
+      </p>
+      <p style="line-height:1.8; margin-bottom:12px;">
+        For {{ pseo.topicLabel }}, this separation matters even more because commercial usage frequently scales faster than production. A brand may request one test package in month one, but if
+        performance is strong, usage value expands quickly across channels and timelines. Quoting with explicit line items prevents uncomfortable renegotiation later and preserves trust during
+        campaign growth. It also helps procurement teams compare options without forcing creators to discount labor.
+      </p>
+      <p style="line-height:1.8; margin-bottom:12px;">
+        Next, apply market-aware multipliers intentionally. Experience level should affect strategic reliability and execution speed, not just aesthetics. Niche context influences risk and expected
+        conversion value. Usage rights reflect where and how content monetizes. Rush delivery accounts for compressed production windows and reduced revision slack. When these multipliers are explicit,
+        pricing becomes explainable and defensible.
+      </p>
+      <p style="line-height:1.8; margin-bottom:12px;">
+        Another common mistake is treating revisions as unlimited by default. In healthy commercial agreements, one strategic revision round is included, while additional rounds are scoped. This keeps
+        delivery quality high and timelines predictable. It also helps both sides prioritize clear briefing at kickoff, which typically improves first-draft performance and lowers total project friction.
+      </p>
+      <p style="line-height:1.8; margin-bottom:12px;">
+        Usage rights should always be written in plain language: platform scope, duration, editing allowances, and whether paid amplification is included. If terms are ambiguous, both sides carry
+        unnecessary risk. Clean usage language protects brand execution rights and creator upside at the same time. That is especially important when teams test multiple ad concepts and want to scale
+        winners quickly.
+      </p>
+      <p style="line-height:1.8; margin-bottom:12px;">
+        In practical negotiations, do not reduce your base quality to hit budget. Instead, adjust scope. Common levers include lowering usage duration, removing premium rights from phase one, or moving
+        delivery from rush to standard. This keeps your pricing logic intact while giving the client a viable path forward. The result is a healthier commercial relationship and better long-term
+        retention.
+      </p>
+      <p style="line-height:1.8; margin-bottom:12px;">
+        Teams that treat pricing as an operating system usually outperform teams that treat pricing as a one-time estimate. Build a repeatable process: collect brief details in a checklist, score scope
+        complexity, map rights exposure, and then validate the final number against delivery capacity. This process helps you avoid overcommitment in busy months and protects the quality threshold that
+        drives referrals. Over time, consistency in how you quote becomes a strategic asset that clients remember.
+      </p>
+      <p style="line-height:1.8; margin-bottom:12px;">
+        For teams running pilots, staged quoting is often the strongest option. Start with a clear test package, short usage rights, and defined KPIs. After results are proven, expand into larger
+        production and longer licensing windows. This approach aligns risk with evidence and avoids overcommitting budget before performance confidence exists.
+      </p>
+      <p style="line-height:1.8; margin-bottom:12px;">
+        Finally, keep documentation professional. A structured quote with line items, rights summary, and terms reduces back-and-forth and speeds approvals. Internal stakeholders can see where value
+        sits, legal can review usage clearly, and finance can approve with fewer ambiguities. Professional documentation is often the difference between a stalled deal and a signed scope.
+      </p>
+      <p style="line-height:1.8;">
+        The objective is not to produce the lowest number. The objective is to produce an executable agreement that reflects commercial reality. If you apply this framework consistently, you will protect
+        margin, improve close rates, and build repeatable pricing trust across campaigns.
+      </p>
+    </section>
+
+    <section class="pseo-related-pages" style="margin-top:1.8rem;">
+      <h2 style="font-size:1.25rem; margin-bottom:10px;">Related Pricing Pages</h2>
+      <p style="color:var(--text-muted); line-height:1.7; margin-bottom:10px;">
+        Explore adjacent topics to compare pricing logic by deliverable, licensing model, and industry context.
+      </p>
+      <ul class="ui list">
+        {% for pageItem in collections.pseo | relatedPseoPages(pseo, 3) %}
+          <li><a href="{{ pageItem.url }}">{{ pageItem.data.pseo.seoTitle }} pricing guide</a></li>
+        {% endfor %}
+        <li><a href="/pseo/">See all UGC pricing resources</a></li>
+      </ul>
+    </section>
+
+    <section style="margin-top:1.8rem;">
+      <h2 style="font-size:1.35rem; margin-bottom:12px;">FAQ</h2>
+      <div class="ui styled fluid accordion">
+        {% for item in pseo.faq %}
+        <div class="title {{ 'active' if loop.first else '' }}"><i class="dropdown icon"></i>{{ item.q }}</div>
+        <div class="content {{ 'active' if loop.first else '' }}"><p style="line-height:1.75;">{{ item.a }}</p></div>
+        {% endfor %}
+      </div>
+    </section>
+
+    <section style="margin-top:1.9rem; border-top:1px solid var(--border-soft); padding-top:1.2rem;">
+      <h2 style="font-size:1.2rem; margin-bottom:9px;">Related Internal Guides</h2>
+      <ul class="ui list">
+        <li><a href="/">Main UGC calculator and pricing estimator</a></li>
+        <li><a href="/guides/usage-rights/">Usage rights guide for UGC licensing terms</a></li>
+        <li><a href="/guides/pitch-guide/">Pitch guide for creator rate negotiations</a></li>
+      </ul>
+    </section>
+  </article>
+</main>
+
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+  if (typeof $ !== 'undefined') {
+    $('.ui.accordion').accordion();
+  }
+});
+</script>
+{% endblock %}

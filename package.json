@@ -1,14 +1,21 @@
 {
-    "name":  "fair-ugc",
-    "private":  true,
-    "scripts":  {
-                    "dev":  "eleventy --serve",
-                    "build":  "eleventy",
-                    "clean":  "rimraf _site",
-                    "verify":  "node tools/verify-build.js"
-                },
-    "devDependencies":  {
-                            "@11ty/eleventy":  "^2.0.1",
-                            "rimraf":  "^5.0.5"
-                        }
+  "name": "fair-ugc",
+  "private": true,
+  "scripts": {
+    "dev": "eleventy --serve",
+    "build": "eleventy",
+    "clean": "rimraf _site",
+    "verify": "node tools/verify-build.js",
+    "test": "vitest run",
+    "lint": "eslint . --ext .js,.cjs",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
+  },
+  "devDependencies": {
+    "@11ty/eleventy": "^2.0.1",
+    "eslint": "^8.57.1",
+    "prettier": "^3.5.3",
+    "rimraf": "^5.0.5",
+    "vitest": "^4.0.18"
+  }
 }

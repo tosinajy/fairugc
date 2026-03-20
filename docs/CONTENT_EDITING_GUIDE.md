@@ -7,6 +7,7 @@ Short, practical notes for editing the JSON data files that drive the site.
 Use this for global site text and settings (SEO, ad snippets, quote terms).
 
 Example:
+
 ```json
 {
   "site_name": "FairUGC",
@@ -18,14 +19,16 @@ Example:
 ```
 
 Notes:
+
 - Strings must be in double quotes.
 - Boolean values are `true`/`false` (no quotes).
 
-## `src/_data/pricing.json`
+## `src/_data/csv/pricing.csv`
 
 Controls all calculator pricing logic and dropdown options.
 
 Example (one base rate and one usage right):
+
 ```json
 {
   "baseRates": [
@@ -51,15 +54,17 @@ Example (one base rate and one usage right):
 ```
 
 Notes:
+
 - Keep `slug` values stable; JS logic depends on them.
 - Numbers must not be in quotes.
 - Each object in a list needs commas **between** items, not after the last item.
 
-## `src/_data/pitchTemplates.json`
+## `src/_data/csv/pitch/templates.csv`
 
 Controls the pitch generator defaults.
 
 Example:
+
 ```json
 {
   "templates": [
@@ -73,10 +78,12 @@ Example:
 ```
 
 Notes:
+
 - Use `\n` for line breaks.
 - Keep `{brand_name}` in the content so it can be replaced.
 
 ## Common Pitfalls
+
 - Trailing commas at the end of arrays/objects.
 - Using single quotes instead of double quotes.
 - Putting numbers/booleans in quotes (e.g., `"1.5"` or `"true"`).

@@ -1,806 +1,1118 @@
-/**
+﻿/**
  * FairUGC - Logic
  * Handles business logic, API calls, event binding, and initialization.
  */
 
 FairUGC.logic = {
-    
-    triggerCalc: function() {
-        clearTimeout(FairUGC.state.timer);
-        FairUGC.state.timer = setTimeout(FairUGC.logic.calculate, FairUGC.config.debounceTime);
-    },
+  getVariantCount: function (templates, groupKey, groupValue) {
+    const rows = templates && Array.isArray(templates[groupKey]) ? templates[groupKey] : [];
+    return rows.filter((row) => row && row[groupKey === 'tones' ? 'tone' : 'scenario'] === groupValue)
+      .length;
+  },
 
-    resetCalculator: function() {
-        if(confirm("Are you sure you want to reset the calculator?")) {
-            FairUGC.ui.resetUI();
-            FairUGC.state.niche = 'lifestyle'; 
-            FairUGC.state.experience = 'beginner'; 
-            FairUGC.state.clientName = '';
-            FairUGC.state.projectTitle = '';
-            
-            // Reset Organic Usage and TAT
-            if (window.fairUgcApp) {
-                window.fairUgcApp.setOrganic('drive');
-                window.fairUgcApp.setTat('standard');
-            }
+  buildBreakdownDeltas: function (prevQuote, nextQuote) {
+    if (!prevQuote || !nextQuote || !prevQuote.breakdown || !nextQuote.breakdown) return [];
+    const prev = prevQuote.breakdown;
+    const next = nextQuote.breakdown;
+    const deltas = [];
 
-            FairUGC.logic.triggerCalc();
-        }
-    },
-
-    trackEvent: async function(eventName) {
-        try {
-            await fetch('/api/track/event', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ event: eventName })
-            });
-        } catch(e) { console.warn("Tracking failed", e); }
-    },
-
-    calculate: async function() {
-        const items = FairUGC.ui.getItemsState();
-        FairUGC.state.items = items; 
-        
-        const usage = Array.from(FairUGC.els.usageCheckboxes).filter(c => c.checked).map(c => c.value);
-        const applyDiscounts = FairUGC.els.applyDiscounts ? FairUGC.els.applyDiscounts.checked : true;
-        
-        let data = null;
-        try {
-            const res = await fetch('/calculate', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    items: items, 
-                    niche: FairUGC.state.niche,
-                    experience_level: FairUGC.state.experience,
-                    usage_rights: usage,
-                    apply_discounts: applyDiscounts,
-                    is_retainer: FairUGC.state.isRetainer,
-                    retainer_months: FairUGC.state.retainerMonths,
-                    manual_adjustment: FairUGC.state.manualAdjustment,
-                    turnaround_time: FairUGC.state.turnaroundTime,
-                    organic_usage: FairUGC.state.organicUsage
-                })
-            });
-            
-            if (res.ok) {
-                data = await res.json();
-            }
-        } catch (e) { console.error(e); }
-        
-        if (!data || typeof data?.min_price !== 'number' || typeof data?.max_price !== 'number') {
-            data = FairUGC.logic.calculateLocal(items, usage, applyDiscounts);
-        }
-        
-        if (!data) return;
-        const fmt = (n) => Number(n ?? 0).toLocaleString();
-        
-        if(FairUGC.els.minPrice) FairUGC.utils.animateNum(FairUGC.els.minPrice, data.min_price);
-        if(FairUGC.els.maxPrice) FairUGC.utils.animateNum(FairUGC.els.maxPrice, data.max_price);
-        if(FairUGC.els.mobileMin) FairUGC.els.mobileMin.textContent = fmt(data.min_price);
-        if(FairUGC.els.mobileMax) FairUGC.els.mobileMax.textContent = fmt(data.max_price);
-
-        if (data.breakdown) {
-            FairUGC.state.currentBreakdown = data.breakdown;
-            FairUGC.ui.updateBreakdownUI(data.breakdown);
-        }
-    },
-
-    calculateLocal: function(items, usage, applyDiscounts) {
-        const dataList = {
-            baseRates: window.baseRatesData || [],
-            platforms: window.platformsData || [],
-            complexities: window.complexitiesData || [],
-            niches: window.nichesData || [],
-            experiences: window.experiencesData || [],
-            usageRights: window.usageRightsData || [],
-            bundles: window.bundlesData || []
-        };
-        
-        const findBySlug = (list, slug) => list.find(i => i.slug === slug);
-        const niche = findBySlug(dataList.niches, FairUGC.state.niche) || { multiplier: 1.0 };
-        const exp = findBySlug(dataList.experiences, FairUGC.state.experience) || { multiplier: 1.0 };
-        const organicFactor = FairUGC.state.organicUsage === 'posted' ? 1.3 : 1.0;
-        const tatFactor = FairUGC.state.turnaroundTime === 'rush' ? 1.5 : (FairUGC.state.turnaroundTime === 'expedited' ? 1.25 : 1.0);
-        const globalFactor = niche.multiplier * exp.multiplier * organicFactor * tatFactor;
-
-        let baseCreativeTotal = 0;
-        let passThroughTotal = 0;
-        const breakdownItems = [];
-        
-        items.forEach(item => {
-            if (!item.slug) return;
-            const isExpense = item.slug === 'expense_misc';
-            const qty = Number(item.quantity || 0);
-            const customRate = item.custom_rate !== null && item.custom_rate !== '' ? Number(item.custom_rate) : null;
-            
-            if (isExpense) {
-                const unit = customRate || 0;
-                const total = unit * qty;
-                passThroughTotal += total;
-                breakdownItems.push({
-                    name: item.name_override || 'Expense',
-                    quantity: qty || 1,
-                    unit_price: unit,
-                    total: total,
-                    category: 'pass_through',
-                    details: 'Pass-Through Cost'
-                });
-                return;
-            }
-            
-            const base = findBySlug(dataList.baseRates, item.slug);
-            if (!base) return;
-            const platform = findBySlug(dataList.platforms, item.platform) || { multiplier: 1.0, name: 'Standard' };
-            const complexity = findBySlug(dataList.complexities, item.complexity) || { multiplier: 1.0, name: 'Standard' };
-            
-            let unitBase = customRate !== null ? customRate : Number(base.price || 0);
-            let itemMultiplier = platform.multiplier * complexity.multiplier;
-            if (item.add_resize) itemMultiplier *= 1.25;
-            if (item.add_raw) itemMultiplier *= 1.5;
-            
-            let itemTotal = unitBase * qty * itemMultiplier;
-            
-            // Hook variations (flat add-on)
-            if (item.hook_quantity && item.hook_quantity > 0) {
-                itemTotal += item.hook_quantity * 50;
-            }
-            
-            baseCreativeTotal += itemTotal;
-            
-            const detailsParts = [
-                `${platform.name} x${platform.multiplier}`,
-                `${complexity.name} x${complexity.multiplier}`
-            ];
-            if (item.add_resize) detailsParts.push('Resize +25%');
-            if (item.add_raw) detailsParts.push('Raw Files +50%');
-            if (item.hook_quantity && item.hook_quantity > 0) detailsParts.push(`Hooks x${item.hook_quantity}`);
-            
-            breakdownItems.push({
-                name: base.name,
-                quantity: qty,
-                unit_price: unitBase,
-                total: itemTotal * globalFactor,
-                category: base.category,
-                details: detailsParts.join(', ')
-            });
-        });
-        
-        const productionTotal = baseCreativeTotal * globalFactor;
-        
-        // Bundle discounts
-        let discountAmount = 0;
-        let activeBundleName = null;
-        let discountPercent = 0;
-        if (applyDiscounts && dataList.bundles.length > 0) {
-            const qtyBySlug = items.reduce((acc, i) => {
-                if (i.slug) acc[i.slug] = (acc[i.slug] || 0) + (Number(i.quantity || 0));
-                return acc;
-            }, {});
-            
-            dataList.bundles.forEach(b => {
-                if (!b.is_active) return;
-                const reqs = b.requirements || {};
-                const meets = Object.keys(reqs).every(slug => (qtyBySlug[slug] || 0) >= reqs[slug]);
-                if (meets) {
-                    const amt = productionTotal * b.discount_percent;
-                    if (amt > discountAmount) {
-                        discountAmount = amt;
-                        discountPercent = b.discount_percent;
-                        activeBundleName = b.name;
-                    }
-                }
-            });
-        }
-        
-        // Usage rights
-        const usageItems = [];
-        let usageTotal = 0;
-        usage.forEach(slug => {
-            const u = findBySlug(dataList.usageRights, slug);
-            if (!u) return;
-            const flatFee = Number(u.flat_fee || 0);
-            const isFlat = flatFee > 0;
-            const cost = isFlat ? flatFee : productionTotal * Number(u.multiplier || 0);
-            usageTotal += cost;
-            usageItems.push({
-                name: u.name,
-                rate: Number(u.multiplier || 0),
-                cost: cost,
-                is_flat: isFlat
-            });
-        });
-        
-        let subtotal = productionTotal + usageTotal - discountAmount;
-        
-        let isRetainer = !!FairUGC.state.isRetainer;
-        let retainerMonths = Number(FairUGC.state.retainerMonths || 1);
-        let retainerDiscountAmount = 0;
-        let monthlyTotal = subtotal;
-        let totalBeforeDiscount = productionTotal + usageTotal + passThroughTotal + Number(FairUGC.state.manualAdjustment || 0);
-        if (isRetainer) {
-            totalBeforeDiscount = (productionTotal + usageTotal) * retainerMonths + passThroughTotal + Number(FairUGC.state.manualAdjustment || 0);
-            const total = subtotal * retainerMonths;
-            if (retainerMonths >= 3) {
-                retainerDiscountAmount = total * 0.1;
-            }
-            subtotal = total - retainerDiscountAmount;
-        }
-        
-        const manualAdj = Number(FairUGC.state.manualAdjustment || 0);
-        const contractTotal = subtotal + passThroughTotal + manualAdj;
-        let minPrice = Math.round(contractTotal);
-        let maxPrice = Math.round(totalBeforeDiscount - (discountAmount || 0) - (retainerDiscountAmount || 0));
-        if (maxPrice < minPrice) maxPrice = minPrice;
-        
-        return {
-            min_price: minPrice,
-            max_price: maxPrice,
-            breakdown: {
-                items: breakdownItems,
-                discount_amount: discountAmount,
-                active_bundle_name: activeBundleName,
-                discount_percent: discountPercent,
-                retainer_discount_amount: retainerDiscountAmount,
-                retainer_months: retainerMonths,
-                niche_factor: niche.multiplier,
-                exp_factor: exp.multiplier,
-                organic_factor: organicFactor,
-                tat_factor: tatFactor,
-                turnaround_time: FairUGC.state.turnaroundTime || 'standard',
-                usage_items: usageItems,
-                addons_items: [],
-                pass_through_total: passThroughTotal,
-                manual_adjustment: manualAdj,
-                contract_total: contractTotal,
-                production_total: productionTotal,
-                is_retainer: isRetainer,
-                monthly_total: monthlyTotal
-            }
-        };
-    },
-
-        handleUnifiedSubmit: function(e) {
-        e.preventDefault();
-        FairUGC.state.clientName = FairUGC.els.qsClientName.value;
-        FairUGC.state.projectTitle = FairUGC.els.qsProjectTitle.value;
-        const email = FairUGC.els.qsEmail.value;
-        if (!email) { FairUGC.ui.showNotification("Email is required.", "error"); return; }
-
-        FairUGC.state.emailCaptured = true;
-        if ($) $(FairUGC.els.quoteModal).modal('hide');
-
-        if (FairUGC.els.breakdownContent) {
-            FairUGC.els.breakdownContent.classList.remove('blur-content');
-            FairUGC.els.breakdownContent.style.display = 'block';
-        }
-        if (FairUGC.els.breakdownOverlay) {
-            FairUGC.els.breakdownOverlay.style.opacity = '0';
-            setTimeout(() => FairUGC.els.breakdownOverlay.style.display = 'none', 300);
-        }
-
-        FairUGC.logic.generatePDF();
-    },
-
-    generatePitch: async function() {
-        const panel = document.getElementById('pitchPanel');
-        if (panel) {
-            panel.classList.remove('hidden');
-            panel.scrollIntoView({ behavior: 'smooth' });
-            
-            const text = document.getElementById('pitchText');
-            if(text) {
-                const niche = FairUGC.els.nicheSelect ? FairUGC.els.nicheSelect.value : 'lifestyle';
-                const mood = document.getElementById('pitchMood') ? document.getElementById('pitchMood').value : 'professional';
-                
-                const min = FairUGC.els.minPrice.innerText;
-                const max = FairUGC.els.maxPrice.innerText;
-                const estimated_price = `$${min} - $${max}`;
-                
-                const items = FairUGC.ui.getItemsState();
-                const totalQty = items.reduce((acc, i) => acc + i.quantity, 0);
-                const uniqueTypes = [...new Set(items.map(i => i.slug))];
-                const itemSummary = `${totalQty} pieces of content (${uniqueTypes.join(', ')})`;
-
-                try {
-                    const res = await fetch('/api/pitch/generate', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ 
-                            mood: mood, 
-                            niche: niche, 
-                            estimated_price: estimated_price,
-                            item_summary: itemSummary
-                        })
-                    });
-                    if(res.ok) {
-                        const data = await res.json();
-                        const clientName = FairUGC.els.qsClientName.value || '[Brand Name]';
-                        const template = data && typeof data.content === 'string'
-                            ? data.content
-                            : "Hi {brand_name},\n\nThanks for reaching out. Based on the scope, the estimated range is " + estimated_price + ". This includes " + itemSummary + ".\n\nIf you want to proceed, I can share a formal scope of work and timeline.\n\nBest,\n[Your Name]";
-                        document.getElementById('pitchText').value = template.replace('{brand_name}', clientName);
-                    }
-                } catch(e) { console.error("Pitch Error", e); }
-            }
-        }
-    },
-
-    generatePDF: function() {
-        if (!FairUGC.state.emailCaptured) { if ($) $(FairUGC.els.quoteModal).modal('show'); return; }
-        
-        FairUGC.logic.trackEvent('download_quote');
-
-        if (!window.jspdf) return;
-        const { jsPDF } = window.jspdf;
-        const doc = new jsPDF();
-        const bd = FairUGC.state.currentBreakdown;
-        const simplify = FairUGC.els.qsSimpleView ? FairUGC.els.qsSimpleView.checked : false;
-        
-        const colPrimary = [79, 70, 229];
-        const colDark = [15, 23, 42];
-        const colGray = [100, 116, 139];
-
-        // UPDATED: Dynamic Logo Scaling
-        if (FairUGC.state.userLogo) { 
-            try {
-                const imgProps = doc.getImageProperties(FairUGC.state.userLogo);
-                const maxW = 35;
-                const maxH = 25;
-                const ratio = imgProps.width / imgProps.height;
-                let w = maxW;
-                let h = maxW / ratio;
-                
-                if (h > maxH) {
-                    h = maxH;
-                    w = maxH * ratio;
-                }
-                doc.addImage(FairUGC.state.userLogo, 'PNG', 15, 15, w, h);
-            } catch(e) {
-                // Fallback if image prop fails
-                doc.addImage(FairUGC.state.userLogo, 'PNG', 15, 15, 30, 30);
-            }
-        } else { 
-            const img = new Image(); img.src = '/static/fair-ugc.png'; 
-            doc.setFontSize(20); doc.setTextColor(...colPrimary); doc.text("CREATOR QUOTE", 15, 25); 
-        }
-
-        doc.setFontSize(24); doc.setTextColor(...colDark); doc.setFont("helvetica", "bold"); doc.text("SCOPE OF WORK", 195, 25, { align: "right" });
-        doc.setFontSize(10); doc.setFont("helvetica", "normal"); doc.setTextColor(...colGray);
-        
-        const dateStr = new Date().toLocaleDateString();
-        const expDate = new Date();
-        expDate.setDate(expDate.getDate() + 30);
-        const expDateStr = expDate.toLocaleDateString();
-        
-        const quoteId = "QT-" + Date.now().toString().slice(-6);
-        doc.text(`Date: ${dateStr}`, 195, 33, { align: "right" });
-        doc.text(`Valid Until: ${expDateStr}`, 195, 38, { align: "right" });
-        doc.text(`Quote ID: ${quoteId}`, 195, 43, { align: "right" });
-
-        let y = 60;
-        doc.setDrawColor(200, 200, 200); doc.setLineWidth(0.5); doc.line(15, y, 195, y);
-        y += 10;
-        
-        doc.setFontSize(11); doc.setTextColor(...colDark);
-        doc.setFont("helvetica", "bold"); doc.text("PREPARED FOR:", 15, y);
-        doc.setFont("helvetica", "normal"); doc.text(FairUGC.state.clientName || "[Client Name]", 15, y + 6);
-        doc.setFont("helvetica", "bold"); doc.text("PROJECT:", 110, y);
-        doc.setFont("helvetica", "normal"); doc.text(FairUGC.state.projectTitle || "Content Campaign", 110, y + 6);
-        y += 20;
-
-        const tableBody = [];
-        const fmt = (n) => "$" + n.toLocaleString();
-
-        if (bd && bd.items) {
-            const creativeItems = bd.items.filter(i => i.category !== 'pass_through');
-            
-            creativeItems.forEach(item => {
-                let desc = item.name;
-                if (item.details.includes('Raw (+50%)')) {
-                    desc += "\n*Includes unedited source files. Does not transfer copyright ownership unless 'Perpetual Buyout' is selected.";
-                }
-                
-                if (simplify) {
-                    const unitPrice = item.total / item.quantity;
-                    tableBody.push([desc, item.quantity, fmt(unitPrice), fmt(item.total)]);
-                } else {
-                    tableBody.push([desc, item.details, fmt(item.total)]);
-                }
-            });
-        }
-        
-        if (bd && bd.discount_amount > 0) {
-            const label = bd.active_bundle_name ? bd.active_bundle_name : `Discount`;
-            const row = simplify 
-                ? [{ content: label, styles: { textColor: [22, 163, 74] } }, "", "", { content: `-${fmt(bd.discount_amount)}`, styles: { textColor: [22, 163, 74] } }]
-                : [{ content: label, styles: { textColor: [22, 163, 74] } }, "", { content: `-${fmt(bd.discount_amount)}`, styles: { textColor: [22, 163, 74] } }];
-            tableBody.push(row);
-        }
-
-        if (!simplify) {
-            const mults = [];
-            if (bd) {
-                if (bd.niche_factor !== 1) mults.push(`Niche x${bd.niche_factor}`);
-                if (bd.exp_factor !== 1) mults.push(`Exp x${bd.exp_factor}`);
-                if (bd.organic_factor !== 1) mults.push(`Organic x${bd.organic_factor}`);
-            }
-            if (mults.length > 0) { tableBody.push(["Global Multipliers", mults.join(", "), "Included above"]); }
-        }
-
-        if (bd && bd.usage_items) {
-            bd.usage_items.forEach(u => {
-                const rateText = u.is_flat ? 'Flat Fee' : `+${Math.round(u.rate*100)}%`;
-                const row = simplify
-                    ? [`Usage: ${u.name}`, "-", "-", fmt(u.cost)]
-                    : [`Usage: ${u.name}`, rateText, fmt(u.cost)];
-                tableBody.push(row);
-            });
-        }
-        
-        if (bd && bd.tat_factor > 1.0) {
-            const tatLabel = bd.turnaround_time === 'rush' ? 'Rush (48h)' : 'Expedited (3-4 Days)';
-            const costDiff = bd.production_total - (bd.production_total / bd.tat_factor); 
-            const row = simplify
-                ? [`Rush Fee: ${tatLabel}`, "-", "-", fmt(costDiff)]
-                : [`Rush Fee: ${tatLabel}`, `+${Math.round((bd.tat_factor-1)*100)}%`, "Included in Prod."];
-            tableBody.push(row);
-        }
-
-        if (bd && bd.addons_items) {
-            bd.addons_items.forEach(a => {
-                const row = simplify
-                    ? [`Add-on: ${a.name}`, "1", fmt(a.price), fmt(a.price)]
-                    : [`Add-on: ${a.name}`, "Flat Fee", fmt(a.price)];
-                tableBody.push(row); 
-            });
-        }
-
-        if (bd && bd.is_retainer) {
-            const label = "Monthly Creative Subtotal";
-            const row = simplify
-                ? [{ content: label, styles: { fontStyle: 'bold' } }, "", "", { content: fmt(bd.monthly_total), styles: { fontStyle: 'bold' } }]
-                : [{ content: label, styles: { fontStyle: 'bold' } }, "", { content: fmt(bd.monthly_total), styles: { fontStyle: 'bold' } }];
-            tableBody.push(row);
-            
-            const descRow = simplify
-                ? [`Retainer Duration: ${bd.retainer_months} Months`, "", "", ""]
-                : [`Retainer Duration: ${bd.retainer_months} Months`, "", ""];
-            tableBody.push(descRow);
-            
-            if(bd.retainer_discount_amount > 0) {
-                 const dRow = simplify
-                    ? [{ content: "Long Term Discount (10%)", styles: { textColor: [22, 163, 74] } }, "", "", { content: `-${fmt(bd.retainer_discount_amount)}`, styles: { textColor: [22, 163, 74] } }]
-                    : [{ content: "Long Term Discount (10%)", styles: { textColor: [22, 163, 74] } }, "", { content: `-${fmt(bd.retainer_discount_amount)}`, styles: { textColor: [22, 163, 74] } }];
-                 tableBody.push(dRow);
-            }
-        }
-        
-        if (bd && bd.pass_through_total > 0) {
-            tableBody.push([{ content: "REIMBURSABLE EXPENSES", styles: { fontStyle: 'bold', fillColor: [240, 240, 240], textColor: colDark }, colSpan: simplify ? 4 : 3 }]);
-            
-            const expenses = bd.items.filter(i => i.category === 'pass_through');
-            expenses.forEach(item => {
-                const row = simplify
-                    ? [item.name, item.quantity, fmt(item.unit_price), fmt(item.total)]
-                    : [item.name, "Pass-Through Cost", fmt(item.total)];
-                tableBody.push(row);
-            });
-        }
-        
-        if (bd && bd.manual_adjustment !== 0) {
-            const val = bd.manual_adjustment;
-            const style = val < 0 ? { textColor: [22, 163, 74] } : { textColor: [0, 0, 0] };
-            const txt = val < 0 ? `-${fmt(Math.abs(val))}` : `+${fmt(val)}`;
-            const row = simplify
-                ? [{ content: "Manual Adjustment", styles: style }, "", "", { content: txt, styles: style }]
-                : [{ content: "Manual Adjustment", styles: style }, "", { content: txt, styles: style }];
-            tableBody.push(row);
-        }
-
-        if (bd) {
-            const cols = simplify ? 4 : 3;
-            const span = simplify ? 3 : 2;
-            const row = [];
-            row.push({ content: "TOTAL CONTRACT VALUE", styles: { fillColor: colPrimary, textColor: 255, fontStyle: 'bold', halign: 'right' }, colSpan: span });
-            row.push({ content: fmt(bd.contract_total), styles: { fillColor: colPrimary, textColor: 255, fontStyle: 'bold' } });
-            tableBody.push(row);
-        }
-
-        const head = simplify 
-            ? [['Item / Description', 'Qty', 'Unit Price', 'Total']]
-            : [['Item / Description', 'Details / Multiplier', 'Amount']];
-            
-        doc.autoTable({
-            startY: y, head: head, body: tableBody,
-            theme: 'grid', headStyles: { fillColor: colDark, textColor: 255, fontStyle: 'bold' },
-            columnStyles: simplify 
-                ? { 0: { cellWidth: 80 }, 3: { halign: 'right', fontStyle: 'bold' } }
-                : { 0: { cellWidth: 100 }, 2: { halign: 'right', fontStyle: 'bold' } }, 
-            styles: { fontSize: 10, cellPadding: 4 },
-        });
-
-        let finalY = doc.lastAutoTable.finalY + 20;
-        
-        if (bd && bd.contract_total > 0) {
-            if (finalY > 220) { doc.addPage(); finalY = 20; }
-            
-            const deposit = bd.contract_total * 0.5;
-            const balance = bd.contract_total * 0.5;
-            
-            doc.setFontSize(10); doc.setFont("helvetica", "bold"); doc.setTextColor(...colDark);
-            doc.text("PAYMENT SCHEDULE:", 15, finalY);
-            finalY += 6;
-            
-            doc.setFontSize(10); doc.setFont("helvetica", "normal");
-            doc.text(`Deposit Due Now (50%): ${fmt(deposit)}`, 15, finalY);
-            finalY += 6;
-            doc.text(`Balance Due Upon Approval (50%): ${fmt(balance)}`, 15, finalY);
-            finalY += 15;
-        }
-
-        if (finalY > 230) { doc.addPage(); finalY = 20; }
-        
-        doc.setFontSize(8); doc.setTextColor(100, 116, 139); doc.setFont("helvetica", "bold"); doc.text("TERMS & CONDITIONS:", 15, finalY);
-        doc.setFont("helvetica", "normal"); finalY += 5;
-        
-        const terms = [
-            `Turnaround Time: ${bd.turnaround_time === 'rush' ? '48 Hours' : (bd.turnaround_time === 'expedited' ? '3-4 Days' : 'Standard 7 Days')}`,
-            FairUGC.els.qsTermsRevisions.value,
-            FairUGC.els.qsTermsPayment.value,
-            FairUGC.els.qsTermsRights.value
-        ].filter(t => t && t.length > 0);
-
-        terms.forEach(term => {
-            const splitText = doc.splitTextToSize(`• ${term}`, 180);
-            doc.text(splitText, 15, finalY); finalY += (splitText.length * 4);
-        });
-
-        finalY += 15;
-        if (finalY > 270) { doc.addPage(); finalY = 30; }
-        doc.setLineWidth(0.5); doc.line(15, finalY, 85, finalY);
-        doc.setFontSize(10); doc.setTextColor(...colDark); doc.text("Authorized Signature", 15, finalY + 5);
-        doc.save(`SOW_${FairUGC.state.clientName || 'Draft'}_${dateStr}.pdf`);
-    },
-
-    bindEvents: function() {
-        const els = FairUGC.els;
-        
-        // Add Item
-        els.addItemBtn.addEventListener('click', () => FairUGC.ui.addItemRow());
-        if(els.addExpenseBtn) els.addExpenseBtn.addEventListener('click', () => FairUGC.ui.addExpenseRow());
-
-        // Experience Buttons
-        els.expSegmentBtns.forEach(btn => {
-            btn.addEventListener('click', () => {
-                els.expSegmentBtns.forEach(b => b.classList.remove('active'));
-                btn.classList.add('active');
-                FairUGC.state.experience = btn.dataset.value;
-                FairUGC.logic.triggerCalc();
-            });
-        });
-
-        // Retainer Logic
-        if (els.retainerToggle) {
-            els.retainerToggle.addEventListener('change', function() {
-                FairUGC.state.isRetainer = this.checked;
-                
-                // Ensure the state captures the UI's month value when toggled ON
-                if (this.checked && els.retainerMonths) {
-                    FairUGC.state.retainerMonths = parseInt(els.retainerMonths.value) || 1;
-                }
-                
-                els.retainerInputWrapper.style.display = this.checked ? 'flex' : 'none';
-                els.priceLabelText.innerText = this.checked ? "ESTIMATED CONTRACT VALUE" : "ESTIMATED TOTAL";
-                FairUGC.logic.triggerCalc();
-            });
-        }
-        if (els.retainerMonths) {
-            els.retainerMonths.addEventListener('input', function() {
-                FairUGC.state.retainerMonths = parseInt(this.value) || 1;
-                FairUGC.logic.triggerCalc();
-            });
-        }
-        
-        // Manual Adjustment
-        if (els.manualAdjInput) {
-            els.manualAdjInput.addEventListener('input', function() {
-                FairUGC.state.manualAdjustment = parseFloat(this.value) || 0.0;
-                FairUGC.logic.triggerCalc();
-            });
-        }
-
-        // Usage Checkboxes with Exclusivity
-        els.usageCheckboxes.forEach(cb => {
-            cb.addEventListener('change', (e) => {
-                FairUGC.ui.handleUsageExclusivity(e.target);
-                if (e.target.value === 'raw_footage' && e.target.checked) {
-                    FairUGC.ui.showNotification("Note: 'Raw Footage Ownership' provides source files but typically does NOT transfer full copyright unless 'Perpetual Buyout' is also selected.");
-                }
-                FairUGC.logic.triggerCalc();
-            });
-        });
-
-        // Usage Cards Click Handler
-        if (els.usageCards) {
-            els.usageCards.forEach(card => {
-                card.addEventListener('click', (e) => {
-                    if (e.target.tagName === 'INPUT') return;
-                    
-                    const checkbox = card.querySelector('input[type="checkbox"]');
-                    if (checkbox && !card.classList.contains('disabled')) {
-                        checkbox.checked = !checkbox.checked;
-                        if (checkbox.value === 'raw_footage' && checkbox.checked) {
-                             FairUGC.ui.showNotification("Note: 'Raw Footage Ownership' provides source files but typically does NOT transfer full copyright unless 'Perpetual Buyout' is also selected.");
-                        }
-                        checkbox.dispatchEvent(new Event('change'));
-                    }
-                });
-            });
-        }
-        
-        // ADDED: Discount Toggle Handler
-        if (els.applyDiscounts) {
-            els.applyDiscounts.addEventListener('change', FairUGC.logic.triggerCalc);
-        }
-
-        // Pitch & Modal events
-        if(els.generatePitchBtn) els.generatePitchBtn.addEventListener('click', FairUGC.logic.generatePitch);
-        if(els.mobileGeneratePitchBtn) els.mobileGeneratePitchBtn.addEventListener('click', FairUGC.logic.generatePitch);
-        
-        if(els.refreshPitchBtn) els.refreshPitchBtn.addEventListener('click', FairUGC.logic.generatePitch);
-        
-        if(els.closePitchBtns) {
-            els.closePitchBtns.forEach(btn => {
-                btn.addEventListener('click', () => {
-                    els.pitchPanel.classList.add('hidden');
-                });
-            });
-        }
-        if(els.copyPitchBtn) {
-            els.copyPitchBtn.addEventListener('click', () => {
-                navigator.clipboard.writeText(els.pitchText.value);
-                els.copyPitchBtn.textContent = "Copied!";
-                
-                FairUGC.logic.trackEvent('copy_pitch');
-                
-                setTimeout(() => els.copyPitchBtn.textContent = "Copy to Clipboard", 2000);
-            });
-        }
-        
-        if (els.modalTriggers) {
-            els.modalTriggers.forEach(btn => {
-                btn.addEventListener('click', (e) => {
-                    e.preventDefault();
-                    if ($) $(els.quoteModal).modal('show');
-                });
-            });
-        }
-        if(els.saveDownloadBtn) els.saveDownloadBtn.addEventListener('click', FairUGC.logic.handleUnifiedSubmit);
-        
-        if(els.qsUserLogo) {
-            els.qsUserLogo.addEventListener('change', function() {
-                if (this.files && this.files[0]) {
-                    const reader = new FileReader();
-                    reader.onload = function(e) { FairUGC.state.userLogo = e.target.result; };
-                    reader.readAsDataURL(this.files[0]);
-                }
-            });
-        }
-        
-    },
-
-    init: function() {
-        const $ = window.jQuery;
-        
-        FairUGC.ui.renderUsageCards();
-
-        // Cache Elements in FairUGC.els
-        FairUGC.els = {
-            itemsContainer: document.getElementById('itemsContainer'),
-            addItemBtn: document.getElementById('addItemBtn'),
-            addExpenseBtn: document.getElementById('addExpenseBtn'),
-            nicheSelect: document.getElementById('nicheSelect'),
-            expSegmentBtns: document.querySelectorAll('.exp-segment-btn'),
-            usageCheckboxes: document.querySelectorAll('input[name="usage"]'),
-            usageCards: document.querySelectorAll('.usage-card'),
-            applyDiscounts: document.getElementById('applyDiscounts'),
-            retainerToggle: document.getElementById('retainerToggle'),
-            retainerInputWrapper: document.getElementById('retainerInputWrapper'),
-            retainerMonths: document.getElementById('retainerMonths'),
-            priceLabelText: document.getElementById('priceLabelText'),
-            minPrice: document.getElementById('minPrice'),
-            maxPrice: document.getElementById('maxPrice'),
-            mobileMin: document.getElementById('mobileMin'),
-            mobileMax: document.getElementById('mobileMax'),
-            manualAdjInput: document.getElementById('manualAdjInput'),
-            bdItemsContainer: document.getElementById('bdItemsContainer'),
-            bdDiscountRow: document.getElementById('bdDiscountRow'),
-            bdDiscountName: document.getElementById('bdDiscountName'),
-            bdDiscountVal: document.getElementById('bdDiscountVal'),
-            bdRetainerRow: document.getElementById('bdRetainerRow'),
-            bdRetainerName: document.getElementById('bdRetainerName'),
-            bdRetainerVal: document.getElementById('bdRetainerVal'),
-            bdManualRow: document.getElementById('bdManualRow'),
-            bdManualVal: document.getElementById('bdManualVal'),
-            bdNiche: document.getElementById('bdNiche'),
-            bdExp: document.getElementById('bdExp'),
-            bdOrganicRow: document.getElementById('bdOrganicRow'),
-            bdOrganicVal: document.getElementById('bdOrganicVal'),
-            bdTATRow: document.getElementById('bdTATRow'),
-            bdTATVal: document.getElementById('bdTATVal'),
-            bdTotal: document.getElementById('bdTotal'),
-            totalLabel: document.getElementById('totalLabel'),
-            bdUsageContainer: document.getElementById('bdUsageContainer'),
-            breakdownContent: document.getElementById('breakdownContent'),
-            breakdownOverlay: document.getElementById('breakdownOverlay'),
-            quoteModal: document.getElementById('quoteModal'),
-            modalTriggers: document.querySelectorAll('.trigger-modal'),
-            qsClientName: document.getElementById('qsClientName'),
-            qsProjectTitle: document.getElementById('qsProjectTitle'),
-            qsEmail: document.getElementById('qsEmail'),
-            qsUserLogo: document.getElementById('qsUserLogo'),
-            qsSimpleView: document.getElementById('qsSimpleView'),
-            qsTermsRevisions: document.getElementById('qsTermsRevisions'),
-            qsTermsPayment: document.getElementById('qsTermsPayment'),
-            qsTermsRights: document.getElementById('qsTermsRights'),
-            saveDownloadBtn: document.getElementById('saveDownloadBtn'),
-            pitchPanel: document.getElementById('pitchPanel'),
-            pitchText: document.getElementById('pitchText'),
-            pitchMood: document.getElementById('pitchMood'),
-            generatePitchBtn: document.getElementById('generatePitchBtn'),
-            mobileGeneratePitchBtn: document.getElementById('mobileGeneratePitchBtn'),
-            refreshPitchBtn: document.getElementById('refreshPitchBtn'),
-            downloadQuoteBtn: document.getElementById('downloadQuoteBtn'),
-            copyPitchBtn: document.getElementById('copyPitchBtn'),
-            closePitchBtns: document.querySelectorAll('.close-pitch, #dismissPitchBtn'), 
-            orgDriveBtn: document.getElementById('orgDriveBtn'),
-            orgPostedBtn: document.getElementById('orgPostedBtn'),
-            tatOpts: document.querySelectorAll('.tat-opt'),
-            moodDropdown: document.getElementById('moodDropdown')
-        };
-
-        // Initialize Semantic UI components
-        if (FairUGC.els.moodDropdown && $) {
-            $(FairUGC.els.moodDropdown).dropdown();
-        }
-
-        FairUGC.ui.initTomSelect();
-        FairUGC.logic.bindEvents();
-        
-        FairUGC.ui.addItemRow(); 
-        FairUGC.logic.triggerCalc(); 
-        
-        // Public API for HTML onclicks
-        window.fairUgcApp = {
-            setOrganic: (val) => {
-                FairUGC.state.organicUsage = val;
-                if(FairUGC.els.orgDriveBtn && FairUGC.els.orgPostedBtn) {
-                    if(val === 'drive') { FairUGC.els.orgDriveBtn.classList.add('active'); FairUGC.els.orgPostedBtn.classList.remove('active'); }
-                    else { FairUGC.els.orgPostedBtn.classList.add('active'); FairUGC.els.orgDriveBtn.classList.remove('active'); }
-                }
-                FairUGC.logic.triggerCalc();
-            },
-            setTat: (val) => {
-                FairUGC.state.turnaroundTime = val;
-                if(FairUGC.els.tatOpts) {
-                    FairUGC.els.tatOpts.forEach(el => el.classList.remove('active'));
-                    const active = document.getElementById('tat_' + val);
-                    if(active) active.classList.add('active');
-                }
-                FairUGC.logic.triggerCalc();
-            },
-            reset: FairUGC.logic.resetCalculator
-        };
+    const usageDelta =
+      (next.usage_items || []).reduce((acc, item) => acc + Number(item.cost || 0), 0) -
+      (prev.usage_items || []).reduce((acc, item) => acc + Number(item.cost || 0), 0);
+    if (Math.abs(usageDelta) >= 1) {
+      deltas.push({ label: 'Usage rights change', amount: usageDelta });
     }
+
+    const prevRush = prev.tat_factor > 1 ? prev.production_total - prev.production_total / prev.tat_factor : 0;
+    const nextRush = next.tat_factor > 1 ? next.production_total - next.production_total / next.tat_factor : 0;
+    const rushDelta = nextRush - prevRush;
+    if (Math.abs(rushDelta) >= 1) {
+      deltas.push({ label: 'Rush/turnaround change', amount: rushDelta });
+    }
+
+    const retainerDelta = Number(next.retainer_discount_amount || 0) - Number(prev.retainer_discount_amount || 0);
+    if (Math.abs(retainerDelta) >= 1) {
+      deltas.push({ label: 'Retainer discount change', amount: retainerDelta });
+    }
+    return deltas;
+  },
+
+  updateVariantMeta: function () {
+    if (FairUGC.els.pitchVariantMeta && FairUGC.els.pitchMood && FairUGC.els.pitchVariant) {
+      const tone = FairUGC.els.pitchMood.value || 'friendly';
+      const count = FairUGC.logic.getVariantCount(window.pitchTemplatesData || {}, 'tones', tone) || 1;
+      FairUGC.state.pitchVariantCount = count;
+      const current = Number(FairUGC.els.pitchVariant.value || 1);
+      FairUGC.els.pitchVariantMeta.textContent = `${tone} tone · variant ${current} of ${count}`;
+    }
+
+    if (
+      FairUGC.els.pushbackVariantMeta &&
+      FairUGC.els.pushbackScenario &&
+      FairUGC.els.pushbackVariant
+    ) {
+      const scenario = FairUGC.els.pushbackScenario.value || 'rate_too_high';
+      const count =
+        FairUGC.logic.getVariantCount(window.pushbackTemplatesData || {}, 'scenarios', scenario) || 1;
+      FairUGC.state.pushbackVariantCount = count;
+      const current = Number(FairUGC.els.pushbackVariant.value || 1);
+      FairUGC.els.pushbackVariantMeta.textContent = `${scenario.replace(/_/g, ' ')} · reply ${current} of ${count}`;
+    }
+  },
+
+  cyclePitchVariant: function () {
+    if (!FairUGC.els.pitchVariant) return;
+    const max = FairUGC.state.pitchVariantCount || 1;
+    const current = Number(FairUGC.els.pitchVariant.value || 1);
+    FairUGC.els.pitchVariant.value = String(current >= max ? 1 : current + 1);
+    FairUGC.logic.generatePitch();
+  },
+
+  cyclePushbackVariant: function () {
+    if (!FairUGC.els.pushbackVariant) return;
+    const max = FairUGC.state.pushbackVariantCount || 1;
+    const current = Number(FairUGC.els.pushbackVariant.value || 1);
+    FairUGC.els.pushbackVariant.value = String(current >= max ? 1 : current + 1);
+    FairUGC.logic.generatePushbackReply();
+  },
+
+  triggerCalc: function () {
+    clearTimeout(FairUGC.state.timer);
+    FairUGC.state.timer = setTimeout(FairUGC.logic.calculate, FairUGC.config.debounceTime);
+  },
+
+  resetCalculator: function () {
+    if (confirm('Are you sure you want to reset the calculator?')) {
+      FairUGC.ui.resetUI();
+      FairUGC.state.niche = 'lifestyle';
+      FairUGC.state.experience = 'beginner';
+      FairUGC.state.clientName = '';
+      FairUGC.state.projectTitle = '';
+
+      // Reset Organic Usage and TAT
+      if (window.fairUgcApp) {
+        window.fairUgcApp.setOrganic('drive');
+        window.fairUgcApp.setTat('standard');
+      }
+
+      FairUGC.logic.triggerCalc();
+    }
+  },
+
+  trackEvent: async function (eventName) {
+    try {
+      await fetch('/api/track/event', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ event: eventName })
+      });
+    } catch (e) {
+      console.warn('Tracking failed', e);
+    }
+  },
+
+  calculate: async function () {
+    const items = FairUGC.ui.getItemsState();
+    FairUGC.state.items = items;
+
+    const usage = Array.from(FairUGC.els.usageCheckboxes)
+      .filter((c) => c.checked)
+      .map((c) => c.value);
+    const applyDiscounts = FairUGC.els.applyDiscounts ? FairUGC.els.applyDiscounts.checked : true;
+
+    let data = null;
+    try {
+      const res = await fetch('/calculate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          items: items,
+          niche: FairUGC.state.niche,
+          experience_level: FairUGC.state.experience,
+          usage_rights: usage,
+          apply_discounts: applyDiscounts,
+          is_retainer: FairUGC.state.isRetainer,
+          retainer_months: FairUGC.state.retainerMonths,
+          manual_adjustment: FairUGC.state.manualAdjustment,
+          turnaround_time: FairUGC.state.turnaroundTime,
+          organic_usage: FairUGC.state.organicUsage
+        })
+      });
+
+      if (res.ok) {
+        data = await res.json();
+      }
+    } catch (e) {
+      console.error(e);
+    }
+
+    if (!data || typeof data?.min_price !== 'number' || typeof data?.max_price !== 'number') {
+      data = FairUGC.logic.calculateLocal(items, usage, applyDiscounts);
+    }
+
+    if (!data) return;
+    const uiData =
+      data && data.summary
+        ? data
+        : FairUGC.logic.calculateLocal(items, usage, applyDiscounts) || data;
+    const previousQuote = FairUGC.state.latestQuote;
+    FairUGC.state.previousQuote = previousQuote;
+    FairUGC.state.latestQuote = uiData;
+    const fmt = (n) => Number(n ?? 0).toLocaleString();
+
+    if (FairUGC.els.minPrice) FairUGC.utils.animateNum(FairUGC.els.minPrice, data.min_price);
+    if (FairUGC.els.maxPrice) FairUGC.utils.animateNum(FairUGC.els.maxPrice, data.max_price);
+    if (FairUGC.els.mobileMin) FairUGC.els.mobileMin.textContent = fmt(data.min_price);
+    if (FairUGC.els.mobileMax) FairUGC.els.mobileMax.textContent = fmt(data.max_price);
+
+    if (data.breakdown) {
+      FairUGC.state.currentBreakdown = data.breakdown;
+      FairUGC.ui.updateBreakdownUI(data.breakdown);
+    }
+    FairUGC.ui.updateBreakdownDeltaUI(FairUGC.logic.buildBreakdownDeltas(previousQuote, uiData));
+    FairUGC.ui.updateQuoteWarnings(uiData.warnings || [], uiData.guardrailsApplied || null);
+    FairUGC.ui.renderPdfReadinessChecklist();
+    if (
+      FairUGC.els.compareScenarioPanel &&
+      !FairUGC.els.compareScenarioPanel.classList.contains('hidden')
+    ) {
+      FairUGC.logic.renderScenarioComparison();
+    }
+  },
+
+  calculateLocal: function (items, usage, applyDiscounts) {
+    const calculateQuote = window.FairUGCPricing && window.FairUGCPricing.calculateQuote;
+    if (typeof calculateQuote !== 'function') return null;
+
+    return calculateQuote(
+      {
+        items: items,
+        usage: usage,
+        applyDiscounts: applyDiscounts,
+        niche: FairUGC.state.niche,
+        experience: FairUGC.state.experience,
+        organicUsage: FairUGC.state.organicUsage,
+        turnaroundTime: FairUGC.state.turnaroundTime,
+        isRetainer: FairUGC.state.isRetainer,
+        retainerMonths: FairUGC.state.retainerMonths,
+        manualAdjustment: FairUGC.state.manualAdjustment
+      },
+      {
+        baseRates: window.baseRatesData || [],
+        platforms: window.platformsData || [],
+        complexities: window.complexitiesData || [],
+        niches: window.nichesData || [],
+        experiences: window.experiencesData || [],
+        usageRights: window.usageRightsData || [],
+        bundles: window.bundlesData || [],
+        hookUnitPrice: 50,
+        guardrails: FairUGC.config.pricingGuardrails || {}
+      }
+    );
+  },
+
+  buildScenarioQuote: function (overrides) {
+    const calculateQuote = window.FairUGCPricing && window.FairUGCPricing.calculateQuote;
+    if (typeof calculateQuote !== 'function') return null;
+    const items = FairUGC.ui.getItemsState();
+    const usage = Array.from(FairUGC.els.usageCheckboxes)
+      .filter((c) => c.checked)
+      .map((c) => c.value);
+    const applyDiscounts = FairUGC.els.applyDiscounts ? FairUGC.els.applyDiscounts.checked : true;
+    const stateOverrides = overrides || {};
+
+    return calculateQuote(
+      {
+        items: items,
+        usage: stateOverrides.usage || usage,
+        applyDiscounts: applyDiscounts,
+        niche: FairUGC.state.niche,
+        experience: FairUGC.state.experience,
+        organicUsage: stateOverrides.organicUsage || FairUGC.state.organicUsage,
+        turnaroundTime: stateOverrides.turnaroundTime || FairUGC.state.turnaroundTime,
+        isRetainer: FairUGC.state.isRetainer,
+        retainerMonths: FairUGC.state.retainerMonths,
+        manualAdjustment: FairUGC.state.manualAdjustment
+      },
+      {
+        baseRates: window.baseRatesData || [],
+        platforms: window.platformsData || [],
+        complexities: window.complexitiesData || [],
+        niches: window.nichesData || [],
+        experiences: window.experiencesData || [],
+        usageRights: window.usageRightsData || [],
+        bundles: window.bundlesData || [],
+        hookUnitPrice: 50,
+        guardrails: FairUGC.config.pricingGuardrails || {}
+      }
+    );
+  },
+
+  pickUsageSlug: function (preferred, fallback) {
+    const usageRights = window.usageRightsData || [];
+    const hasPreferred = usageRights.some((u) => u.slug === preferred);
+    if (hasPreferred) return preferred;
+    return usageRights.some((u) => u.slug === fallback) ? fallback : null;
+  },
+
+  renderScenarioComparison: function () {
+    const base = FairUGC.state.latestQuote || FairUGC.logic.buildScenarioQuote();
+    if (!base) return;
+
+    const baseUsage = Array.from(FairUGC.els.usageCheckboxes)
+      .filter((c) => c.checked)
+      .map((c) => c.value);
+    const usage30 = FairUGC.logic.pickUsageSlug('ads_30', 'ads_90');
+    const usage180 = FairUGC.logic.pickUsageSlug('ads_180', 'ads_365');
+
+    const organic = FairUGC.logic.buildScenarioQuote({ organicUsage: 'drive' });
+    const paid = FairUGC.logic.buildScenarioQuote({
+      organicUsage: 'posted',
+      usage: usage30 ? Array.from(new Set(baseUsage.concat([usage30]))) : baseUsage
+    });
+    const usageShort = FairUGC.logic.buildScenarioQuote({ usage: usage30 ? [usage30] : baseUsage });
+    const usageLong = FairUGC.logic.buildScenarioQuote({
+      usage: usage180 ? [usage180] : baseUsage
+    });
+    const standard = FairUGC.logic.buildScenarioQuote({ turnaroundTime: 'standard' });
+    const rush = FairUGC.logic.buildScenarioQuote({ turnaroundTime: 'rush' });
+
+    const rows = [
+      {
+        id: 'organic_vs_paid',
+        label: 'Organic vs Paid',
+        leftLabel: 'Organic',
+        rightLabel: 'Paid',
+        leftValue: organic ? organic.total : null,
+        rightValue: paid ? paid.total : null
+      },
+      {
+        id: 'usage_short_vs_long',
+        label: '30-day vs 6-month Usage',
+        leftLabel: usage30 === 'ads_90' ? '30-day*' : '30-day',
+        rightLabel: usage180 === 'ads_365' ? '6-month*' : '6-month',
+        leftValue: usageShort ? usageShort.total : null,
+        rightValue: usageLong ? usageLong.total : null
+      },
+      {
+        id: 'standard_vs_rush',
+        label: 'Rush vs Standard',
+        leftLabel: 'Standard',
+        rightLabel: 'Rush',
+        leftValue: standard ? standard.total : null,
+        rightValue: rush ? rush.total : null
+      }
+    ];
+
+    const notes = [];
+    if (usage30 === 'ads_90' || usage180 === 'ads_365') {
+      notes.push(
+        '* Proxy usage terms were used because exact 30-day/6-month options are not in config.'
+      );
+    }
+    FairUGC.ui.updateScenarioComparisonUI(rows, notes);
+  },
+
+  applyScenario: function (scenarioId, side) {
+    const setUsageSingle = (slug) => {
+      if (!slug) return;
+      (FairUGC.els.usageCheckboxes || []).forEach((cb) => {
+        if (cb.value.startsWith('ads_')) cb.checked = cb.value === slug;
+      });
+    };
+
+    if (scenarioId === 'organic_vs_paid') {
+      if (side === 'left') {
+        FairUGC.state.organicUsage = 'drive';
+      } else {
+        FairUGC.state.organicUsage = 'posted';
+        const usage30 = FairUGC.logic.pickUsageSlug('ads_30', 'ads_90');
+        if (usage30) setUsageSingle(usage30);
+      }
+    }
+    if (scenarioId === 'usage_short_vs_long') {
+      const shortSlug = FairUGC.logic.pickUsageSlug('ads_30', 'ads_90');
+      const longSlug = FairUGC.logic.pickUsageSlug('ads_180', 'ads_365');
+      setUsageSingle(side === 'left' ? shortSlug : longSlug);
+    }
+    if (scenarioId === 'standard_vs_rush') {
+      FairUGC.state.turnaroundTime = side === 'right' ? 'rush' : 'standard';
+    }
+
+    if (window.fairUgcApp) {
+      window.fairUgcApp.setOrganic(FairUGC.state.organicUsage);
+      window.fairUgcApp.setTat(FairUGC.state.turnaroundTime);
+    } else {
+      FairUGC.logic.triggerCalc();
+    }
+  },
+
+  handleUnifiedSubmit: function (e) {
+    e.preventDefault();
+    FairUGC.state.clientName = FairUGC.els.qsClientName.value;
+    FairUGC.state.projectTitle = FairUGC.els.qsProjectTitle.value;
+    const email = FairUGC.els.qsEmail.value;
+    if (!email) {
+      FairUGC.ui.showNotification('Email is required.', 'error');
+      return;
+    }
+    if (Array.isArray(FairUGC.state.validationErrors) && FairUGC.state.validationErrors.length > 0) {
+      FairUGC.ui.showNotification('Fix highlighted calculator fields before exporting.', 'error');
+      return;
+    }
+
+    FairUGC.state.emailCaptured = true;
+    if ($) $(FairUGC.els.quoteModal).modal('hide');
+
+    FairUGC.logic.generatePDFV2();
+  },
+
+  formatCurrency: function (n) {
+    return `$${Number(n || 0).toLocaleString(undefined, { maximumFractionDigits: 0 })}`;
+  },
+
+  getSelectedUsage: function () {
+    return Array.from(FairUGC.els.usageCheckboxes || [])
+      .filter((c) => c.checked)
+      .map((c) => c.value);
+  },
+
+  getScopeAdjustmentSuggestions: function () {
+    const suggestions = [];
+    const current =
+      FairUGC.state.latestQuote ||
+      FairUGC.logic.calculateLocal(
+        FairUGC.ui.getItemsState(),
+        FairUGC.logic.getSelectedUsage(),
+        FairUGC.els.applyDiscounts ? FairUGC.els.applyDiscounts.checked : true
+      );
+    if (!current) return suggestions;
+
+    const usage = FairUGC.logic.getSelectedUsage();
+    const paidUsage = usage.filter(
+      (u) => u.startsWith('ads_') || u.startsWith('whitelist_') || u === 'perpetual'
+    );
+    if (paidUsage.length > 0) {
+      const noPaid = FairUGC.logic.buildScenarioQuote({
+        usage: usage.filter(
+          (u) => !u.startsWith('ads_') && !u.startsWith('whitelist_') && u !== 'perpetual'
+        )
+      });
+      if (noPaid && current.total > noPaid.total) {
+        suggestions.push(
+          `Remove paid usage rights from this phase (saves about ${FairUGC.logic.formatCurrency(current.total - noPaid.total)}).`
+        );
+      }
+    }
+
+    if (FairUGC.state.turnaroundTime !== 'standard') {
+      const standard = FairUGC.logic.buildScenarioQuote({ turnaroundTime: 'standard' });
+      if (standard && current.total > standard.total) {
+        suggestions.push(
+          `Move delivery to standard turnaround (saves about ${FairUGC.logic.formatCurrency(current.total - standard.total)}).`
+        );
+      }
+    }
+
+    if (FairUGC.state.organicUsage === 'posted') {
+      const organic = FairUGC.logic.buildScenarioQuote({ organicUsage: 'drive' });
+      if (organic && current.total > organic.total) {
+        suggestions.push(
+          `Start with organic-only posting first, then expand paid placements (saves about ${FairUGC.logic.formatCurrency(current.total - organic.total)}).`
+        );
+      }
+    }
+
+    if (suggestions.length === 0) {
+      suggestions.push(
+        'Reduce initial deliverable count and scale after first performance results.'
+      );
+      suggestions.push(
+        'Split the work into Phase 1 (test creatives) and Phase 2 (usage expansion).'
+      );
+    }
+    return suggestions;
+  },
+
+  generatePitch: function () {
+    const panel = document.getElementById('pitchPanel');
+    if (panel) {
+      panel.classList.remove('hidden');
+      panel.scrollIntoView({ behavior: 'smooth' });
+
+      const text = document.getElementById('pitchText');
+      if (text) {
+        const niche = FairUGC.els.nicheSelect ? FairUGC.els.nicheSelect.value : 'lifestyle';
+        const tone = document.getElementById('pitchMood')
+          ? document.getElementById('pitchMood').value
+          : 'friendly';
+
+        const items = FairUGC.ui.getItemsState();
+        const totalQty = items.reduce((acc, i) => acc + i.quantity, 0);
+        const uniqueTypes = [...new Set(items.map((i) => i.slug))];
+        const itemSummary = `${totalQty} pieces of content (${uniqueTypes.join(', ')})`;
+        const quote =
+          FairUGC.state.latestQuote ||
+          FairUGC.logic.calculateLocal(
+            items,
+            FairUGC.logic.getSelectedUsage(),
+            FairUGC.els.applyDiscounts ? FairUGC.els.applyDiscounts.checked : true
+          );
+        const estimatedPrice = quote
+          ? FairUGC.logic.formatCurrency(quote.total)
+          : `$${FairUGC.els.minPrice.innerText} - $${FairUGC.els.maxPrice.innerText}`;
+        const clientName = FairUGC.els.qsClientName.value || '[Brand Name]';
+        const nicheName = (window.nichesData || []).find((n) => n.slug === niche);
+        const productType = nicheName ? nicheName.name : niche;
+        const generator = window.FairUGCPitch && window.FairUGCPitch.generatePitch;
+
+        if (typeof generator === 'function') {
+          const variant =
+            FairUGC.els.pitchVariant && FairUGC.els.pitchVariant.value
+              ? Number(FairUGC.els.pitchVariant.value)
+              : 1;
+          text.value = generator(
+            {
+              tone: tone,
+              variant: variant,
+              brand_name: clientName,
+              product_type: productType,
+              estimated_price: estimatedPrice,
+              item_summary: itemSummary
+            },
+            window.pitchTemplatesData || {}
+          );
+        }
+        FairUGC.logic.updateVariantMeta();
+        if (!text.value) {
+          text.value = `Hi ${clientName},\n\nBased on your requested scope (${itemSummary}), my estimate is ${estimatedPrice}.\n\nIf this works for your goals, I can share final scope and timeline.\n\nBest,\n[Your Name]`;
+        }
+      }
+    }
+  },
+
+  generatePushbackReply: function () {
+    const generator = window.FairUGCPitch && window.FairUGCPitch.generatePushbackReply;
+    if (typeof generator !== 'function') return;
+
+    const scenario = FairUGC.els.pushbackScenario
+      ? FairUGC.els.pushbackScenario.value
+      : 'rate_too_high';
+    const variant =
+      FairUGC.els.pushbackVariant && FairUGC.els.pushbackVariant.value
+        ? Number(FairUGC.els.pushbackVariant.value)
+        : 1;
+    const budget =
+      FairUGC.els.pushbackBudget && FairUGC.els.pushbackBudget.value
+        ? FairUGC.logic.formatCurrency(FairUGC.els.pushbackBudget.value)
+        : 'their target budget';
+    const quote =
+      FairUGC.state.latestQuote ||
+      FairUGC.logic.calculateLocal(
+        FairUGC.ui.getItemsState(),
+        FairUGC.logic.getSelectedUsage(),
+        FairUGC.els.applyDiscounts ? FairUGC.els.applyDiscounts.checked : true
+      );
+    const total = quote
+      ? FairUGC.logic.formatCurrency(quote.total)
+      : FairUGC.logic.formatCurrency(0);
+    const brandName =
+      FairUGC.els.qsClientName && FairUGC.els.qsClientName.value
+        ? FairUGC.els.qsClientName.value
+        : '[Brand Name]';
+    const suggestions = FairUGC.logic.getScopeAdjustmentSuggestions();
+
+    if (FairUGC.els.pushbackText) {
+      FairUGC.els.pushbackText.value = generator(
+        {
+          scenario: scenario,
+          variant: variant,
+          brand_name: brandName,
+          calculated_total: total,
+          client_budget: budget,
+          scope_adjustments: suggestions
+        },
+        window.pushbackTemplatesData || {}
+      );
+      FairUGC.logic.updateVariantMeta();
+      if (!FairUGC.els.pushbackText.value) {
+        FairUGC.els.pushbackText.value = `Hi ${brandName},\n\nThanks for sharing this. The current scope is ${total}. If needed, we can revise scope by removing paid usage and/or moving to standard turnaround.\n\nBest,\n[Your Name]`;
+      }
+    }
+  },
+
+  generatePDF: function () {
+    return FairUGC.logic.generatePDFV2();
+  },
+
+  generatePDFV2: function () {
+    if (!FairUGC.state.emailCaptured) {
+      if ($) $(FairUGC.els.quoteModal).modal('show');
+      return;
+    }
+
+    FairUGC.logic.trackEvent('download_quote');
+
+    if (!window.jspdf) return;
+    const { jsPDF } = window.jspdf;
+    const doc = new jsPDF();
+    const bd = FairUGC.state.currentBreakdown;
+    const simplify = FairUGC.els.qsSimpleView ? FairUGC.els.qsSimpleView.checked : false;
+
+    const colPrimary = [79, 70, 229];
+    const colDark = [15, 23, 42];
+    const colGray = [100, 116, 139];
+    const marginX = 14;
+    const pageH = doc.internal.pageSize.getHeight();
+    const usableW = 210 - marginX * 2;
+    const fmt = (n) => '$' + Number(n || 0).toLocaleString(undefined, { maximumFractionDigits: 0 });
+    const ensureSpace = (cursorY, needed) => {
+      if (cursorY + needed <= pageH - 14) return cursorY;
+      doc.addPage();
+      return 18;
+    };
+    const visibleTotal = FairUGC.els.bdTotal
+      ? Number(String(FairUGC.els.bdTotal.textContent || '').replace(/[^0-9.-]/g, ''))
+      : null;
+    const computedTotal = Number((bd && bd.contract_total) || 0);
+    if (visibleTotal !== null && Number.isFinite(visibleTotal) && Math.abs(visibleTotal - computedTotal) > 1) {
+      FairUGC.ui.showNotification('Quote total changed. Recalculate before exporting PDF.', 'error');
+      return;
+    }
+
+    if (FairUGC.state.userLogo) {
+      try {
+        const imgProps = doc.getImageProperties(FairUGC.state.userLogo);
+        const maxW = 28;
+        const maxH = 18;
+        const ratio = imgProps.width / imgProps.height;
+        let w = maxW;
+        let h = maxW / ratio;
+        if (h > maxH) {
+          h = maxH;
+          w = maxH * ratio;
+        }
+        doc.addImage(FairUGC.state.userLogo, 'PNG', marginX, 12, w, h);
+      } catch (e) {
+        // Ignore logo rendering errors and continue.
+      }
+    }
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(20);
+    doc.setTextColor(...colDark);
+    doc.text('UGC QUOTE', 195, 20, { align: 'right' });
+
+    const dateStr = new Date().toLocaleDateString();
+    const quoteId = 'Q-' + Math.random().toString(36).slice(2, 8).toUpperCase();
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(9);
+    doc.setTextColor(...colGray);
+    doc.text(`Date: ${dateStr}`, 195, 26, { align: 'right' });
+    doc.text(`Quote ID: ${quoteId}`, 195, 31, { align: 'right' });
+
+    let y = 38;
+    doc.setDrawColor(226, 232, 240);
+    doc.setLineWidth(0.4);
+    doc.line(marginX, y, 210 - marginX, y);
+    y += 7;
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(9);
+    doc.setTextColor(...colDark);
+    doc.text('Prepared For', marginX, y);
+    doc.text('Project', 110, y);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(10);
+    doc.text(FairUGC.state.clientName || '[Client Name]', marginX, y + 5);
+    doc.text(FairUGC.state.projectTitle || 'Content Campaign', 110, y + 5);
+    y += 11;
+
+    const usageSummary = (bd && Array.isArray(bd.usage_items) && bd.usage_items.length > 0)
+      ? bd.usage_items.map((u) => u.name).join(', ')
+      : 'None selected';
+    const assumptions = [
+      `Usage: ${usageSummary}`,
+      `Turnaround: ${FairUGC.state.turnaroundTime}`,
+      `Retainer: ${FairUGC.state.isRetainer ? `${FairUGC.state.retainerMonths} months` : 'No'}`
+    ];
+    y = ensureSpace(y, 15);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8.5);
+    doc.setTextColor(...colDark);
+    doc.text('Quote Assumptions', marginX, y);
+    y += 3.5;
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(7.6);
+    doc.setTextColor(...colGray);
+    assumptions.forEach((line) => {
+      doc.text(`- ${line}`, marginX, y + 3);
+      y += 3.1;
+    });
+    y += 1.5;
+
+    const lineItems = [];
+    if (bd && Array.isArray(bd.items)) {
+      const creative = bd.items.filter((i) => i.category !== 'pass_through');
+      creative.forEach((item) => {
+        if (simplify) {
+          const unitPrice = item.quantity > 0 ? item.total / item.quantity : item.total;
+          lineItems.push([item.name, String(item.quantity), fmt(unitPrice), fmt(item.total)]);
+        } else {
+          lineItems.push([item.name, item.details || '-', fmt(item.total)]);
+        }
+      });
+    }
+    if (bd && bd.discount_amount > 0) {
+      const label = bd.active_bundle_name || 'Bundle Discount';
+      if (simplify)
+        lineItems.push([
+          { content: label, styles: { textColor: [22, 163, 74] } },
+          '',
+          '',
+          { content: `-${fmt(bd.discount_amount)}`, styles: { textColor: [22, 163, 74] } }
+        ]);
+      else
+        lineItems.push([
+          { content: label, styles: { textColor: [22, 163, 74] } },
+          '',
+          { content: `-${fmt(bd.discount_amount)}`, styles: { textColor: [22, 163, 74] } }
+        ]);
+    }
+    if (bd && bd.pass_through_total > 0 && Array.isArray(bd.items)) {
+      bd.items
+        .filter((i) => i.category === 'pass_through')
+        .forEach((item) => {
+          if (simplify)
+            lineItems.push([
+              item.name,
+              String(item.quantity || 1),
+              fmt(item.unit_price || 0),
+              fmt(item.total)
+            ]);
+          else lineItems.push([item.name, 'Pass-Through', fmt(item.total)]);
+        });
+    }
+    if (bd && bd.manual_adjustment !== 0) {
+      const adj =
+        bd.manual_adjustment < 0
+          ? `-${fmt(Math.abs(bd.manual_adjustment))}`
+          : `+${fmt(bd.manual_adjustment)}`;
+      if (simplify) lineItems.push(['Manual Adjustment', '', '', adj]);
+      else lineItems.push(['Manual Adjustment', '', adj]);
+    }
+
+    const head = simplify
+      ? [['Line Item', 'Qty', 'Unit', 'Amount']]
+      : [['Line Item', 'Details', 'Amount']];
+    doc.autoTable({
+      startY: y,
+      head: head,
+      body:
+        lineItems.length > 0
+          ? lineItems
+          : [
+              [
+                simplify ? 'No line items' : 'No line items',
+                simplify ? '' : '',
+                simplify ? '' : '',
+                '$0'
+              ].slice(0, simplify ? 4 : 3)
+            ],
+      theme: 'grid',
+      margin: { left: marginX, right: marginX },
+      styles: { fontSize: 8.5, cellPadding: 2.8, overflow: 'linebreak' },
+      headStyles: { fillColor: colDark, textColor: 255, fontStyle: 'bold' },
+      columnStyles: simplify
+        ? { 0: { cellWidth: 90 }, 3: { halign: 'right' } }
+        : { 0: { cellWidth: 88 }, 2: { halign: 'right' } },
+      pageBreak: 'auto',
+      rowPageBreak: 'avoid'
+    });
+
+    y = (doc.lastAutoTable ? doc.lastAutoTable.finalY : y) + 6;
+    y = ensureSpace(y, 24);
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(10);
+    doc.setTextColor(...colDark);
+    doc.text('Usage Rights Summary', marginX, y);
+    y += 4;
+
+    const usageRows =
+      bd && Array.isArray(bd.usage_items) && bd.usage_items.length > 0
+        ? bd.usage_items.map((u) => [
+            u.name,
+            u.is_flat ? 'Flat Fee' : `+${Math.round((u.rate || 0) * 100)}%`,
+            fmt(u.cost || 0)
+          ])
+        : [['No usage rights selected', '-', '$0']];
+
+    doc.autoTable({
+      startY: y,
+      head: [['Usage', 'Rate', 'Amount']],
+      body: usageRows,
+      theme: 'grid',
+      margin: { left: marginX, right: marginX },
+      styles: { fontSize: 8.3, cellPadding: 2.5 },
+      headStyles: { fillColor: [241, 245, 249], textColor: colDark, fontStyle: 'bold' },
+      columnStyles: { 2: { halign: 'right' } },
+      pageBreak: 'auto',
+      rowPageBreak: 'avoid'
+    });
+
+    y = (doc.lastAutoTable ? doc.lastAutoTable.finalY : y) + 5;
+    y = ensureSpace(y, 24);
+
+    const defaultTerms = Array.isArray(window.pdfTermsData) ? window.pdfTermsData : [];
+    const modalTerms = [
+      FairUGC.els.qsTermsRevisions && FairUGC.els.qsTermsRevisions.value,
+      FairUGC.els.qsTermsPayment && FairUGC.els.qsTermsPayment.value,
+      FairUGC.els.qsTermsRights && FairUGC.els.qsTermsRights.value
+    ].filter(Boolean);
+    const terms = (defaultTerms.length > 0 ? defaultTerms : modalTerms).slice(0, 4);
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(9);
+    doc.setTextColor(...colDark);
+    doc.text('Basic Terms', marginX, y);
+    y += 4;
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(7.8);
+    doc.setTextColor(...colGray);
+    terms.forEach((term) => {
+      const wrapped = doc.splitTextToSize(`- ${term}`, usableW);
+      y = ensureSpace(y, wrapped.length * 3.3 + 1.5);
+      doc.text(wrapped, marginX, y);
+      y += wrapped.length * 3.3 + 1.2;
+    });
+
+    y = ensureSpace(y + 3, 14);
+    doc.setFillColor(...colPrimary);
+    doc.roundedRect(marginX, y, usableW, 11, 1.8, 1.8, 'F');
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(11);
+    doc.setTextColor(255, 255, 255);
+    doc.text('FINAL TOTAL', marginX + 3, y + 7.2);
+    doc.text(fmt((bd && bd.contract_total) || 0), 210 - marginX - 3, y + 7.2, { align: 'right' });
+
+    doc.save(`UGC_Quote_${FairUGC.state.clientName || 'Draft'}_${dateStr}.pdf`);
+  },
+
+  bindEvents: function () {
+    const els = FairUGC.els;
+
+    // Add Item
+    els.addItemBtn.addEventListener('click', () => FairUGC.ui.addItemRow());
+    if (els.addExpenseBtn)
+      els.addExpenseBtn.addEventListener('click', () => FairUGC.ui.addExpenseRow());
+
+    // Experience Buttons
+    els.expSegmentBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        els.expSegmentBtns.forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        FairUGC.state.experience = btn.dataset.value;
+        FairUGC.logic.triggerCalc();
+      });
+    });
+
+    // Retainer Logic
+    if (els.retainerToggle) {
+      els.retainerToggle.addEventListener('change', function () {
+        FairUGC.state.isRetainer = this.checked;
+
+        // Ensure the state captures the UI's month value when toggled ON
+        if (this.checked && els.retainerMonths) {
+          FairUGC.state.retainerMonths = parseInt(els.retainerMonths.value) || 1;
+        }
+
+        els.retainerInputWrapper.style.display = this.checked ? 'flex' : 'none';
+        els.priceLabelText.innerText = this.checked
+          ? 'ESTIMATED CONTRACT VALUE'
+          : 'ESTIMATED TOTAL';
+        FairUGC.logic.triggerCalc();
+      });
+    }
+    if (els.retainerMonths) {
+      els.retainerMonths.addEventListener('input', function () {
+        FairUGC.state.retainerMonths = parseInt(this.value) || 1;
+        FairUGC.logic.triggerCalc();
+      });
+    }
+
+    // Manual Adjustment
+    if (els.manualAdjInput) {
+      els.manualAdjInput.addEventListener('input', function () {
+        FairUGC.state.manualAdjustment = parseFloat(this.value) || 0.0;
+        FairUGC.logic.triggerCalc();
+      });
+    }
+
+    // Usage Checkboxes with Exclusivity
+    els.usageCheckboxes.forEach((cb) => {
+      cb.addEventListener('change', (e) => {
+        FairUGC.ui.handleUsageExclusivity(e.target);
+        if (e.target.value === 'raw_footage' && e.target.checked) {
+          FairUGC.ui.showNotification(
+            "Note: 'Raw Footage Ownership' provides source files but typically does NOT transfer full copyright unless 'Perpetual Buyout' is also selected."
+          );
+        }
+        FairUGC.logic.triggerCalc();
+      });
+    });
+
+    // Usage Cards Click Handler
+    if (els.usageCards) {
+      els.usageCards.forEach((card) => {
+        card.addEventListener('click', (e) => {
+          if (e.target.tagName === 'INPUT') return;
+
+          const checkbox = card.querySelector('input[type="checkbox"]');
+          if (checkbox && !card.classList.contains('disabled')) {
+            checkbox.checked = !checkbox.checked;
+            if (checkbox.value === 'raw_footage' && checkbox.checked) {
+              FairUGC.ui.showNotification(
+                "Note: 'Raw Footage Ownership' provides source files but typically does NOT transfer full copyright unless 'Perpetual Buyout' is also selected."
+              );
+            }
+            checkbox.dispatchEvent(new Event('change'));
+          }
+        });
+      });
+    }
+
+    // ADDED: Discount Toggle Handler
+    if (els.applyDiscounts) {
+      els.applyDiscounts.addEventListener('change', FairUGC.logic.triggerCalc);
+    }
+
+    // Pitch & Modal events
+    if (els.generatePitchBtn)
+      els.generatePitchBtn.addEventListener('click', FairUGC.logic.generatePitch);
+    if (els.mobileGeneratePitchBtn)
+      els.mobileGeneratePitchBtn.addEventListener('click', FairUGC.logic.generatePitch);
+
+    if (els.refreshPitchBtn)
+      els.refreshPitchBtn.addEventListener('click', FairUGC.logic.generatePitch);
+    if (els.pitchMood) els.pitchMood.addEventListener('change', FairUGC.logic.generatePitch);
+    if (els.pitchVariant) els.pitchVariant.addEventListener('change', FairUGC.logic.generatePitch);
+    if (els.nextPitchVariantBtn)
+      els.nextPitchVariantBtn.addEventListener('click', FairUGC.logic.cyclePitchVariant);
+    if (els.generatePushbackBtn)
+      els.generatePushbackBtn.addEventListener('click', FairUGC.logic.generatePushbackReply);
+    if (els.pushbackScenario)
+      els.pushbackScenario.addEventListener('change', FairUGC.logic.generatePushbackReply);
+    if (els.pushbackVariant)
+      els.pushbackVariant.addEventListener('change', FairUGC.logic.generatePushbackReply);
+    if (els.nextPushbackVariantBtn)
+      els.nextPushbackVariantBtn.addEventListener('click', FairUGC.logic.cyclePushbackVariant);
+    if (els.pushbackBudget)
+      els.pushbackBudget.addEventListener('input', FairUGC.logic.generatePushbackReply);
+
+    if (els.closePitchBtns) {
+      els.closePitchBtns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          els.pitchPanel.classList.add('hidden');
+        });
+      });
+    }
+    if (els.copyPitchBtn) {
+      els.copyPitchBtn.addEventListener('click', () => {
+        navigator.clipboard.writeText(els.pitchText.value);
+        els.copyPitchBtn.textContent = 'Copied!';
+
+        FairUGC.logic.trackEvent('copy_pitch');
+
+        setTimeout(() => (els.copyPitchBtn.textContent = 'Copy to Clipboard'), 2000);
+      });
+    }
+    if (els.copyPushbackBtn) {
+      els.copyPushbackBtn.addEventListener('click', () => {
+        navigator.clipboard.writeText(els.pushbackText.value || '');
+        els.copyPushbackBtn.textContent = 'Copied!';
+        setTimeout(() => (els.copyPushbackBtn.textContent = 'Copy Reply'), 2000);
+      });
+    }
+
+    if (els.modalTriggers) {
+      els.modalTriggers.forEach((btn) => {
+        btn.addEventListener('click', (e) => {
+          e.preventDefault();
+          if ($) $(els.quoteModal).modal('show');
+        });
+      });
+    }
+    if (els.saveDownloadBtn)
+      els.saveDownloadBtn.addEventListener('click', FairUGC.logic.handleUnifiedSubmit);
+    if (els.compareScenarioBtn) {
+      els.compareScenarioBtn.addEventListener('click', () => {
+        if (els.compareScenarioPanel) {
+          els.compareScenarioPanel.classList.toggle('hidden');
+          if (!els.compareScenarioPanel.classList.contains('hidden')) {
+            FairUGC.logic.renderScenarioComparison();
+          }
+        }
+      });
+    }
+    if (els.compareScenarioBody) {
+      els.compareScenarioBody.addEventListener('click', (e) => {
+        const btn = e.target.closest('.compare-apply-btn');
+        if (!btn) return;
+        FairUGC.logic.applyScenario(btn.dataset.scenario, btn.dataset.side);
+      });
+    }
+
+    [els.qsClientName, els.qsEmail].forEach((input) => {
+      if (input) input.addEventListener('input', FairUGC.ui.renderPdfReadinessChecklist);
+    });
+
+    if (els.qsUserLogo) {
+      els.qsUserLogo.addEventListener('change', function () {
+        if (this.files && this.files[0]) {
+          const reader = new FileReader();
+          reader.onload = function (e) {
+            FairUGC.state.userLogo = e.target.result;
+          };
+          reader.readAsDataURL(this.files[0]);
+        }
+      });
+    }
+  },
+
+  init: function () {
+    const $ = window.jQuery;
+
+    FairUGC.ui.renderUsageCards();
+
+    // Cache Elements in FairUGC.els
+    FairUGC.els = {
+      itemsContainer: document.getElementById('itemsContainer'),
+      addItemBtn: document.getElementById('addItemBtn'),
+      addExpenseBtn: document.getElementById('addExpenseBtn'),
+      nicheSelect: document.getElementById('nicheSelect'),
+      expSegmentBtns: document.querySelectorAll('.exp-segment-btn'),
+      usageCheckboxes: document.querySelectorAll('input[name="usage"]'),
+      usageCards: document.querySelectorAll('.usage-card'),
+      applyDiscounts: document.getElementById('applyDiscounts'),
+      retainerToggle: document.getElementById('retainerToggle'),
+      retainerInputWrapper: document.getElementById('retainerInputWrapper'),
+      retainerMonths: document.getElementById('retainerMonths'),
+      priceLabelText: document.getElementById('priceLabelText'),
+      minPrice: document.getElementById('minPrice'),
+      maxPrice: document.getElementById('maxPrice'),
+      mobileMin: document.getElementById('mobileMin'),
+      mobileMax: document.getElementById('mobileMax'),
+      manualAdjInput: document.getElementById('manualAdjInput'),
+      bdItemsContainer: document.getElementById('bdItemsContainer'),
+      bdDiscountRow: document.getElementById('bdDiscountRow'),
+      bdDiscountName: document.getElementById('bdDiscountName'),
+      bdDiscountVal: document.getElementById('bdDiscountVal'),
+      bdRetainerRow: document.getElementById('bdRetainerRow'),
+      bdRetainerName: document.getElementById('bdRetainerName'),
+      bdRetainerVal: document.getElementById('bdRetainerVal'),
+      bdManualRow: document.getElementById('bdManualRow'),
+      bdManualVal: document.getElementById('bdManualVal'),
+      bdNiche: document.getElementById('bdNiche'),
+      bdExp: document.getElementById('bdExp'),
+      bdOrganicRow: document.getElementById('bdOrganicRow'),
+      bdOrganicVal: document.getElementById('bdOrganicVal'),
+      bdTATRow: document.getElementById('bdTATRow'),
+      bdTATVal: document.getElementById('bdTATVal'),
+      bdTotal: document.getElementById('bdTotal'),
+      totalLabel: document.getElementById('totalLabel'),
+      bdUsageContainer: document.getElementById('bdUsageContainer'),
+      breakdownContent: document.getElementById('breakdownContent'),
+      bdBaseRate: document.getElementById('bdBaseRate'),
+      bdUsageMultiplier: document.getElementById('bdUsageMultiplier'),
+      bdRushRow: document.getElementById('bdRushRow'),
+      bdRushFee: document.getElementById('bdRushFee'),
+      quoteModal: document.getElementById('quoteModal'),
+      modalTriggers: document.querySelectorAll('.trigger-modal'),
+      qsClientName: document.getElementById('qsClientName'),
+      qsProjectTitle: document.getElementById('qsProjectTitle'),
+      qsEmail: document.getElementById('qsEmail'),
+      qsUserLogo: document.getElementById('qsUserLogo'),
+      qsSimpleView: document.getElementById('qsSimpleView'),
+      qsTermsRevisions: document.getElementById('qsTermsRevisions'),
+      qsTermsPayment: document.getElementById('qsTermsPayment'),
+      qsTermsRights: document.getElementById('qsTermsRights'),
+      saveDownloadBtn: document.getElementById('saveDownloadBtn'),
+      guardrailNotice: document.getElementById('guardrailNotice'),
+      quoteWarnings: document.getElementById('quoteWarnings'),
+      compareScenarioBtn: document.getElementById('compareScenarioBtn'),
+      compareScenarioPanel: document.getElementById('compareScenarioPanel'),
+      compareScenarioBody: document.getElementById('compareScenarioBody'),
+      compareScenarioNotes: document.getElementById('compareScenarioNotes'),
+      pdfReadinessChecklist: document.getElementById('pdfReadinessChecklist'),
+      bdDeltaContainer: document.getElementById('bdDeltaContainer'),
+      pitchPanel: document.getElementById('pitchPanel'),
+      pitchText: document.getElementById('pitchText'),
+      pitchMood: document.getElementById('pitchMood'),
+      pitchVariant: document.getElementById('pitchVariant'),
+      pitchVariantMeta: document.getElementById('pitchVariantMeta'),
+      nextPitchVariantBtn: document.getElementById('nextPitchVariantBtn'),
+      generatePitchBtn: document.getElementById('generatePitchBtn'),
+      mobileGeneratePitchBtn: document.getElementById('mobileGeneratePitchBtn'),
+      refreshPitchBtn: document.getElementById('refreshPitchBtn'),
+      downloadQuoteBtn: document.getElementById('downloadQuoteBtn'),
+      copyPitchBtn: document.getElementById('copyPitchBtn'),
+      pushbackScenario: document.getElementById('pushbackScenario'),
+      pushbackVariant: document.getElementById('pushbackVariant'),
+      pushbackVariantMeta: document.getElementById('pushbackVariantMeta'),
+      nextPushbackVariantBtn: document.getElementById('nextPushbackVariantBtn'),
+      pushbackBudget: document.getElementById('pushbackBudget'),
+      generatePushbackBtn: document.getElementById('generatePushbackBtn'),
+      pushbackText: document.getElementById('pushbackText'),
+      copyPushbackBtn: document.getElementById('copyPushbackBtn'),
+      closePitchBtns: document.querySelectorAll('.close-pitch, #dismissPitchBtn'),
+      orgDriveBtn: document.getElementById('orgDriveBtn'),
+      orgPostedBtn: document.getElementById('orgPostedBtn'),
+      tatOpts: document.querySelectorAll('.tat-opt'),
+      moodDropdown: document.getElementById('moodDropdown')
+    };
+
+    // Initialize Semantic UI components
+    if (FairUGC.els.moodDropdown && $) {
+      $(FairUGC.els.moodDropdown).dropdown();
+    }
+
+    FairUGC.ui.initTomSelect();
+    FairUGC.logic.bindEvents();
+
+    FairUGC.ui.addItemRow();
+    FairUGC.ui.renderPdfReadinessChecklist();
+    FairUGC.logic.triggerCalc();
+
+    // Public API for HTML onclicks
+    window.fairUgcApp = {
+      setOrganic: (val) => {
+        FairUGC.state.organicUsage = val;
+        if (FairUGC.els.orgDriveBtn && FairUGC.els.orgPostedBtn) {
+          if (val === 'drive') {
+            FairUGC.els.orgDriveBtn.classList.add('active');
+            FairUGC.els.orgPostedBtn.classList.remove('active');
+          } else {
+            FairUGC.els.orgPostedBtn.classList.add('active');
+            FairUGC.els.orgDriveBtn.classList.remove('active');
+          }
+        }
+        FairUGC.logic.triggerCalc();
+      },
+      setTat: (val) => {
+        FairUGC.state.turnaroundTime = val;
+        if (FairUGC.els.tatOpts) {
+          FairUGC.els.tatOpts.forEach((el) => el.classList.remove('active'));
+          const active = document.getElementById('tat_' + val);
+          if (active) active.classList.add('active');
+        }
+        FairUGC.logic.triggerCalc();
+      },
+      reset: FairUGC.logic.resetCalculator
+    };
+  }
 };
 
 document.addEventListener('DOMContentLoaded', () => {
-    FairUGC.logic.init();
+  FairUGC.logic.init();
 });
-
-
-
-
-

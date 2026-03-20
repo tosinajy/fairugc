@@ -1,6 +1,7 @@
 # Features To Remove
 
 Remove list:
+
 - audit log
 - roles/permissions
 - users
@@ -13,4 +14,5 @@ Remove list:
 - login/logout
 
 Rule:
+
 - no dead references remain in templates, JS, nav links, or build output

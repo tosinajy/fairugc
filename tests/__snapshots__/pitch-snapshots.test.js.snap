@@ -1,0 +1,87 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`pitch snapshots > tone_confident 1`] = `
+"Hi Acme Labs,
+
+Based on the requested scope (3 videos and 2 photos), my rate is $2,400. This reflects production quality, usage terms, and delivery speed.
+
+I can start once scope is approved.
+
+Best,
+[Your Name]"
+`;
+
+exports[`pitch snapshots > tone_corporate 1`] = `
+"Hello Acme Labs,
+
+Thank you for the brief. For the outlined deliverables (3 videos and 2 photos), the projected fee is $2,400.
+
+Upon approval, I will provide a formal scope and production schedule.
+
+Kind regards,
+[Your Name]"
+`;
+
+exports[`pitch snapshots > tone_friendly 1`] = `
+"Hi Acme Labs,
+
+Thanks for reaching out. I would love to support your Health & Wellness campaign. Based on your current scope (3 videos and 2 photos), the estimate is $2,400.
+
+If this direction works for you, I can share the final scope and kickoff timeline.
+
+Best,
+[Your Name]"
+`;
+
+exports[`pitch snapshots > tone_negotiation 1`] = `
+"Hi Acme Labs,
+
+For the current scope (3 videos and 2 photos), the estimate is $2,400. I am open to structuring this to fit your priorities while protecting outcomes.
+
+If needed, we can phase usage rights or adjust turnaround.
+
+Best,
+[Your Name]"
+`;
+
+exports[`pushback snapshots > scenario_budget_limit 1`] = `
+"Hi Acme Labs,
+
+Thanks for sharing your budget target of $1,500. The current scope is $3,100.
+
+To align closer, I suggest:
+- Remove paid usage rights from phase one (saves about $700).
+- Switch turnaround from rush to standard (saves about $300).
+- Reduce deliverable count in the pilot month.
+
+Best,
+[Your Name]"
+`;
+
+exports[`pushback snapshots > scenario_exposure_only 1`] = `
+"Hi Acme Labs,
+
+I appreciate the opportunity. For this scope, my calculated rate is $3,100.
+
+If budget is limited, we can still move forward by adjusting scope:
+- Remove paid usage rights from phase one (saves about $700).
+- Switch turnaround from rush to standard (saves about $300).
+- Reduce deliverable count in the pilot month.
+
+Best,
+[Your Name]"
+`;
+
+exports[`pushback snapshots > scenario_rate_too_high 1`] = `
+"Hi Acme Labs,
+
+Thanks for the honest feedback. For the current scope, the calculated total is $3,100.
+
+If helpful, we can reduce scope while protecting outcomes:
+- Remove paid usage rights from phase one (saves about $700).
+- Switch turnaround from rush to standard (saves about $300).
+- Reduce deliverable count in the pilot month.
+
+Best,
+[Your Name]"
+`;

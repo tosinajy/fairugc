@@ -1,0 +1,26 @@
+---
+title: "UGC Pricing Guides 2026 | FairUGC"
+meta_description: "Programmatic SEO guides for UGC pricing by niche, deliverable, and usage model."
+canonical: "/pseo/"
+---
+{% extends "layouts/base.njk" %}
+
+{% block content %}
+{% include "partials/nav.njk" %}
+<main class="ui container" style="margin-top:3rem; margin-bottom:4rem; max-width:920px;">
+  <article class="ui segment" style="padding:2rem;">
+    <h1>UGC Pricing Guide Library (2026)</h1>
+    <p>Structured pricing pages generated from data files.</p>
+    <div class="ui relaxed divided list">
+      {% for pageItem in collections.pseo %}
+      <div class="item">
+        <div class="content">
+          <a class="header" href="{{ pageItem.url }}">{{ pageItem.data.title }}</a>
+          <div class="description">{{ pageItem.data.meta_description }}</div>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </article>
+</main>
+{% endblock %}
